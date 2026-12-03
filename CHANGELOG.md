@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- **Windows: the "open TUN" error no longer blames `wintun.dll`.** net-merge checks the DLL before this
+  step, so the error now says Windows could not create the virtual adapter and points to the fix.
+
 ## [0.4.2] - 2026-11-28
 
 ### Fixed
