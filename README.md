@@ -495,6 +495,19 @@ go to *Computer Configuration > Administrative Templates > Network > Windows Con
 </details>
 
 <details>
+<summary><strong>Windows: "open TUN" error, Windows could not create the virtual adapter</strong></summary>
+<br>
+
+The log shows `Failed to setup adapter` or `Timed out waiting for device query`. Windows itself failed to
+set up the adapter net-merge creates; `wintun.dll` is fine (net-merge checks it before this step).
+
+1. Install pending Windows updates and restart. This fixed it for one user.
+2. Open Device Manager, choose *View > Show hidden devices*, open *Network adapters*, and uninstall every
+   `net-merge` or `Wintun` entry. Restart and start net-merge again.
+3. If a PC optimizer or debloat tool turned off services or drivers, undo its changes.
+</details>
+
+<details>
 <summary><strong>macOS says it cannot open net-merge, or Windows says "protected your PC"</strong></summary>
 <br>
 
