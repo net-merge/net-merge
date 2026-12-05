@@ -8,7 +8,9 @@ entry here before pushing a version tag.
 ### Fixed
 - **Windows: the "open TUN" error no longer blames `wintun.dll`.** net-merge checks the DLL before this
   step, so the error now says Windows could not create the virtual adapter and points to the fix.
-
+- **Windows: merging works again after a PC optimizer turned off the Network Setup Service.** Windows
+  needs that service to set up net-merge's virtual adapter, so net-merge now sets it back to its
+  Windows default (manual) when it finds it disabled, instead of failing with "open TUN" (#90).
 - **Windows: a setting for the plain tray menu.** Some remote desktop and streaming tools close the
   Windows 11 style menu as soon as it opens (#114). `"plain_menu": true` in `settings.json` opens the
   plain Windows menu instead (see Troubleshooting), and `net-merge.log` now says why the menu closed when

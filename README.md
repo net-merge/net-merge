@@ -513,7 +513,8 @@ set up the adapter net-merge creates; `wintun.dll` is fine (net-merge checks it 
 1. Install pending Windows updates and restart. This fixed it for one user.
 2. Open Device Manager, choose *View > Show hidden devices*, open *Network adapters*, and uninstall every
    `net-merge` or `Wintun` entry. Restart and start net-merge again.
-3. If a PC optimizer or debloat tool turned off services or drivers, undo its changes.
+3. If a PC optimizer or debloat tool turned off services or drivers, undo its changes. net-merge itself
+   turns the one it needs, the Network Setup Service, back on.
 </details>
 
 <details>

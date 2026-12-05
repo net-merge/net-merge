@@ -29,6 +29,7 @@ var routes4win = [][2]string{{"0.0.0.0", "128.0.0.0"}, {"128.0.0.0", "128.0.0.0"
 
 func init() {
 	staleHook = restoreStrongHost
+	prepareHook = ensureNetSetup
 	wun.WintunTunnelType = "net-merge"
 	// A fixed GUID keeps one Windows network profile instead of a new "Unidentified network" per run.
 	if g, err := windows.GUIDFromString("{3f0d5a7e-9b1c-4e52-8a47-1c6b2d9e5f30}"); err == nil {
