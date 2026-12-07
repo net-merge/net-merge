@@ -8,6 +8,9 @@ entry here before pushing a version tag.
 ### Fixed
 - **Windows: the "open TUN" error no longer blames `wintun.dll`.** net-merge checks the DLL before this
   step, so the error now says Windows could not create the virtual adapter and points to the fix.
+- **An adapter that is unplugged and plugged back in is used under its new interface number.** If the
+  system renumbered it while older connections were still open, net-merge kept binding new ones to the
+  old number, so connections over it could fail. The adapter now follows the new number.
 
 ## [0.4.2] - 2026-11-28
 

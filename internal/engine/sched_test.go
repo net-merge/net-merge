@@ -493,6 +493,39 @@ func TestUpdateDropsVanishedWhenIdle(t *testing.T) {
 	}
 }
 
+// An adapter that is unplugged and plugged back in can come back under another interface index
+// while an old flow still holds its slot. Sockets are bound to the adapter by that index, so the
+// slot has to take the new one, or new flows are bound to an adapter that is gone (or to another).
+func TestUpdateRefreshesTheInterfaceIndex(t *testing.T) {
+	a := nic("A", "10.0.0.1", 1)
+	a.Index = 3
+	s := NewScheduler([]nics.Nic{a})
+	held := s.Acquire(nil) // an old flow keeps the slot after the adapter vanishes
+	if held.Index() != 3 {
+		t.Fatalf("new slot has index %d, want 3", held.Index())
+	}
+	s.Update(nil)
+	held.linkPrimed = true
+	a.Index = 7
+	s.Update([]nics.Nic{a})
+	if len(s.slots) != 1 || s.slots[0] != held {
+		t.Fatalf("the returning adapter should keep its slot: %+v", s.Snapshot())
+	}
+	if got := held.Index(); got != 7 {
+		t.Fatalf("slot index is %d after the adapter came back as 7", got)
+	}
+	if held.linkPrimed {
+		t.Fatal("OS counters of the old index were kept as the baseline for the new one")
+	}
+
+	// A re-scan that finds the same index changes nothing.
+	held.linkPrimed = true
+	s.Update([]nics.Nic{a})
+	if held.Index() != 7 || !held.linkPrimed {
+		t.Fatalf("an unchanged index reset the slot: index %d, primed %v", held.Index(), held.linkPrimed)
+	}
+}
+
 // A full mobile link answers a probe too late. While data is still arriving it is not offline.
 func TestFailedProbeIgnoredWhileDataArrives(t *testing.T) {
 	s := NewScheduler([]nics.Nic{nic("A", "10.0.0.1", 1)})
