@@ -9,6 +9,10 @@ entry here before pushing a version tag.
 - **Windows: the "open TUN" error no longer blames `wintun.dll`.** net-merge checks the DLL before this
   step, so the error now says Windows could not create the virtual adapter and points to the fix.
 
+### Security
+- **Built with Go 1.27.4 and `golang.org/x/net` 0.62.0**, which fix the HTTP/2, TLS and certificate
+  advisories reported in #116. `govulncheck` finds none left.
+
 ## [0.4.2] - 2026-11-28
 
 ### Fixed
