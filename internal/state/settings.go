@@ -21,6 +21,9 @@ type Settings struct {
 	NoUpdateCheck bool `json:"no_update_check"`
 	// HideSpeed is the unticked Show Speed box (macOS menu bar). Stored the negative way: on by default.
 	HideSpeed bool `json:"hide_speed"`
+	// PlainMenu makes a click on the Windows tray icon open the plain native menu instead of the drawn
+	// one, for remote desktop and streaming tools that close the drawn menu as soon as it opens (#114).
+	PlainMenu bool `json:"plain_menu"`
 }
 
 type settingsFile struct {

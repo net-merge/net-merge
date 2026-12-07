@@ -430,6 +430,16 @@ through the VPN.
 </details>
 
 <details>
+<summary><strong>Windows: the tray menu closes as soon as it opens</strong></summary>
+<br>
+
+Some remote desktop and game streaming tools close the Windows 11 style menu right away. Use the plain
+Windows menu instead: run `net-merge quit`, open `%LOCALAPPDATA%\net-merge\settings.json` in Notepad,
+add `"plain_menu": true,` after the first `{` (or, if the file is missing, create it with
+`{"plain_menu": true}`), save, and start net-merge again. Delete the line to go back.
+</details>
+
+<details>
 <summary><strong>Linux: the update fails with "404 Not Found" for rohit267.github.io</strong></summary>
 <br>
 

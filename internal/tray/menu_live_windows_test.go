@@ -18,7 +18,7 @@ func TestBothMenusLive(t *testing.T) {
 		row, box, sub, plain *menuItem
 	)
 	go systray.Run(func() {
-		startMenu()
+		startMenu(false)
 		plain = addMenuItem("AT&T Fibre", "")
 		addSeparator()
 		box = addMenuItemCheckbox("Game Mode", "", false)
