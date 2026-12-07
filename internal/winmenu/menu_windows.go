@@ -950,8 +950,8 @@ func onKey(vk uintptr) {
 }
 
 // clickedOutside covers what WM_ACTIVATE can't: Windows may refuse the menu the foreground, and then
-// it is never told when the user clicks elsewhere.
-func clickedOutside() bool {
+// it is never told when the user clicks elsewhere. It also returns the window that was clicked.
+func clickedOutside() (bool, uintptr) {
 	const down = 0x8000
 	any := false
 	for _, vk := range []uintptr{1, 2, 4} { // left, right, middle
@@ -959,19 +959,19 @@ func clickedOutside() bool {
 		any = any || s&down != 0
 	}
 	if !any {
-		return false
+		return false, 0
 	}
 	var pt point
 	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	for _, l := range levels {
 		if l.bounds().contains(int(pt.x), int(pt.y)) {
-			return false
+			return false, 0
 		}
 	}
 	// Dragging out a screenshot over the menu is a click outside it, but must not close it.
 	under, _, _ := pWindowFromPoint.Call(uintptr(uint32(pt.x)) | uintptr(uint32(pt.y))<<32)
 	root, _, _ := pGetAncestor.Call(under, gaRoot)
-	return !isCaptureOverlay(root)
+	return !isCaptureOverlay(root), root
 }
 
 // lostFocus reports whether another window has taken the foreground from the menu, which closes it as
@@ -1026,7 +1026,6 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		switch message {
 		case wmAppShow:
 			if len(levels) > 0 {
-				logClose("the icon was clicked again")
 				dismiss()
 			} else if time.Since(lastDismiss) >= toggleWindowMs*time.Millisecond {
 				openRoot()
@@ -1142,8 +1141,8 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 			if lostFocus() {
 				logClose("another window took the foreground: " + windowClass(fgWindow()))
 				dismiss()
-			} else if clickedOutside() {
-				logClose("a mouse button is down outside it")
+			} else if out, under := clickedOutside(); out {
+				logClose("a mouse button is down outside it, over " + windowClass(under))
 				dismiss()
 			}
 		case timerReveal:
