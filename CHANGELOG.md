@@ -3,7 +3,7 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
-## [Unreleased]
+## [0.4.3] - 2026-12-08
 
 ### Fixed
 - **Windows: the "open TUN" error no longer blames `wintun.dll`.** net-merge checks the DLL before this
