@@ -110,6 +110,9 @@ var openName = tunName
 // staleHook, if set by a platform, also clears what a crashed run left outside the adapter.
 var staleHook func()
 
+// prepareHook, if set by a platform, fixes what would stop the OS from creating the adapter.
+var prepareHook func()
+
 // Two /1 routes per family beat any default route (/0) without touching it, so Off() is just
 // deleting these.
 var (
@@ -183,6 +186,9 @@ func (t *Tun) open() error {
 	}
 	tunnel.T().SetUDPTimeout(udpSessionTimeout)
 	CleanupStale()
+	if prepareHook != nil {
+		prepareHook()
+	}
 
 	dev, err := tun.Open(openName, uint32(t.MTU))
 	if err != nil {

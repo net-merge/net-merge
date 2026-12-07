@@ -95,7 +95,8 @@ func (u *trayUI) setupMenu() *menuItem {
 	}
 	systray.SetIcon(u.iconOff)
 	systray.SetTooltip("net-merge")
-	startMenu()
+	settings, _ := state.LoadSettings(u.stateDir) // a bad file was already reported at start
+	startMenu(settings.PlainMenu)
 	u.header = addMenuItem("net-merge", "")
 	u.header.Disable()
 	addSeparator()
@@ -129,7 +130,6 @@ func (u *trayUI) setupMenu() *menuItem {
 	u.autoItem = addMenuItemCheckbox("Auto-Pause", "Pauses merging by itself when fewer than two connections have internet, and starts it again when a second one works. Pausing or starting by hand always wins.", u.ap.enabled)
 	u.coolItem = addMenuItemCheckbox("Cool Down Phone", coolTip(u.sched.CoolRate()), u.sched.PhoneCooling())
 	u.signInItem = addMenuItemCheckbox("Start at Sign-In", "Starts net-merge when you sign in, with no password or admin prompt.", platform.AutostartEnabled())
-	settings, _ := state.LoadSettings(u.stateDir) // a bad file was already reported at start
 	u.checkUpdates.Store(!settings.NoUpdateCheck)
 	u.recheck = make(chan struct{}, 1)
 	u.newRelease = make(chan string)

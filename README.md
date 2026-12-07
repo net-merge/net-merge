@@ -430,6 +430,16 @@ through the VPN.
 </details>
 
 <details>
+<summary><strong>Windows: the tray menu closes as soon as it opens</strong></summary>
+<br>
+
+Some remote desktop and game streaming tools close the Windows 11 style menu right away. Use the plain
+Windows menu instead: run `net-merge quit`, open `%LOCALAPPDATA%\net-merge\settings.json` in Notepad,
+add `"plain_menu": true,` after the first `{` (or, if the file is missing, create it with
+`{"plain_menu": true}`), save, and start net-merge again. Delete the line to go back.
+</details>
+
+<details>
 <summary><strong>Linux: the update fails with "404 Not Found" for rohit267.github.io</strong></summary>
 <br>
 
@@ -503,7 +513,8 @@ set up the adapter net-merge creates; `wintun.dll` is fine (net-merge checks it 
 1. Install pending Windows updates and restart. This fixed it for one user.
 2. Open Device Manager, choose *View > Show hidden devices*, open *Network adapters*, and uninstall every
    `net-merge` or `Wintun` entry. Restart and start net-merge again.
-3. If a PC optimizer or debloat tool turned off services or drivers, undo its changes.
+3. If a PC optimizer or debloat tool turned off services or drivers, undo its changes. net-merge itself
+   turns the one it needs, the Network Setup Service, back on.
 </details>
 
 <details>
@@ -615,7 +626,7 @@ net-merge is free. If it saves you time, you can [support it on Ko-fi](https://k
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/).
 
-Signing is being set up: releases up to v0.4.2 are not signed.
+Signing is being set up: releases up to v0.4.3 are not signed.
 
 - Committers and reviewers: [@rohit267](https://github.com/rohit267)
 - Approvers: [@rohit267](https://github.com/rohit267)

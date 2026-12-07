@@ -21,7 +21,7 @@ var (
 	addSeparator        = systray.AddSeparator
 )
 
-func startMenu() {}
+func startMenu(bool) {}
 
 // setAdapterIcon shows the adapter's type (Wi-Fi, Ethernet, phone, other) beside its row.
 func setAdapterIcon(it *menuItem, kind nics.Kind) {

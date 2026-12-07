@@ -76,7 +76,8 @@ func (it *menuItem) Check()                    { it.w.Check(); it.n.Check() }
 func (it *menuItem) Uncheck()                  { it.w.Uncheck(); it.n.Uncheck() }
 func (it *menuItem) Checked() bool             { return it.w.Checked() }
 
-func startMenu() {
+// plain is the plain_menu setting: the native menu always, whatever the system says.
+func startMenu(plain bool) {
 	winmenu.Start()
 	sw := &menuSwitcher{apply: func(native bool) {
 		if native { // with no handler, systray opens its own menu
@@ -87,6 +88,10 @@ func startMenu() {
 		systray.SetOnTapped(winmenu.Popup)
 		systray.SetOnSecondaryTapped(winmenu.Popup)
 	}}
+	if plain {
+		sw.update(true)
+		return
+	}
 	sw.update(systemAccessibility.needsNativeMenu())
 	go func() {
 		for range time.Tick(time.Second) {
