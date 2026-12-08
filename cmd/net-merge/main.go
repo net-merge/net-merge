@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"net-merge/internal/engine"
+	"net-merge/internal/i18n"
 	"net-merge/internal/icon"
 	"net-merge/internal/logx"
 	"net-merge/internal/nics"
@@ -21,27 +22,15 @@ import (
 	"net-merge/internal/tun"
 )
 
-const usage = `net-merge: use all your network adapters at once.
+// usageText is the top-level help, in the active language.
+func usageText() string { return i18n.S().CLI.Usage }
 
-  net-merge tray       tray icon: its menu turns system-wide ON/OFF and shows speeds
-  net-merge run        system-wide ON in a console window (asks for admin/root); Ctrl+C or "off" turns it OFF
-  net-merge on|off     turn system-wide mode on/off in a running tray (off also works for run)
-  net-merge quit       turn it off and exit the tray
-  net-merge status     show whether it is on, and per-adapter load (-waybar: for a waybar module)
-  net-merge limit <adapter> <Mbit/s>   cap an adapter (0 or unlimited removes the cap)
-  net-merge limit      list the saved speed limits
-  net-merge alias <adapter> [name]   set a display name (omit name to remove it)
-  net-merge isp-names on|off   show each connection's provider in the tray (on by default)
-  net-merge socks      plain SOCKS5 proxy on 127.0.0.1:1080 (no admin, per-app)
-  net-merge list       show detected adapters
-  net-merge autostart on|off|status   start the tray at sign-in (Windows: no UAC prompt)
-  net-merge cleanup    remove leftover routes after a crash (admin/root)
-  net-merge install    macOS: sudo net-merge install lets the tray start without a password
-  net-merge version
-
-Flags for run/socks: -include "WiFi,Ethernet 3"  -weight "Name=3"  -auto-weight=false  -stats 5s
-Phone hotspots: -phone-cooling (slow a phone down after long heavy use)  -phone-cool 20  -phone "Name"
-`
+// initLanguage applies the saved language choice (or auto-detects) from a state dir. Each command
+// calls it after parsing flags, so a custom -state-dir's setting also takes effect.
+func initLanguage(stateDir string) {
+	settings, _ := state.LoadSettings(stateDir)
+	i18n.Init(settings.Language)
+}
 
 type weightFlags map[string]float64
 
@@ -49,11 +38,11 @@ func (w weightFlags) String() string { return "" }
 func (w weightFlags) Set(v string) error {
 	i := strings.LastIndex(v, "=")
 	if i < 1 {
-		return fmt.Errorf(`want "Name=3", got %q`, v)
+		return fmt.Errorf(i18n.S().CLI.ErrWeightFormat, v)
 	}
 	n, err := strconv.ParseFloat(v[i+1:], 64)
 	if err != nil || n <= 0 {
-		return fmt.Errorf("weight must be > 0 in %q", v)
+		return fmt.Errorf(i18n.S().CLI.ErrWeightPos, v)
 	}
 	w[v[:i]] = n
 	return nil
@@ -167,7 +156,7 @@ func (c *common) setup() error {
 // (which also drives auto-weights and the status file), and periodic stats printing.
 func (c *common) boot(mode func() string) (*engine.Scheduler, *engine.Balancer, error) {
 	if c.mtu < 1280 || c.mtu > 65535 {
-		return nil, nil, fmt.Errorf("-mtu must be between 1280 and 65535, got %d", c.mtu)
+		return nil, nil, fmt.Errorf(i18n.S().CLI.ErrMtu, c.mtu)
 	}
 	if c.pprof != "" {
 		if err := startPprof(c.pprof); err != nil {
@@ -179,10 +168,10 @@ func (c *common) boot(mode func() string) (*engine.Scheduler, *engine.Balancer, 
 		return nil, nil, err
 	}
 	if len(nics) == 0 {
-		return nil, nil, fmt.Errorf("no usable IPv4 adapters found (try: net-merge list)")
+		return nil, nil, fmt.Errorf("%s", i18n.S().CLI.ErrNoIPv4)
 	}
 	if c.cool < 0 || c.cool > engine.LimitMaxMbps {
-		return nil, nil, fmt.Errorf("-phone-cool must be between 0 and %.0f Mbit/s, got %v", float64(engine.LimitMaxMbps), c.cool)
+		return nil, nil, fmt.Errorf(i18n.S().CLI.ErrPhoneCool, float64(engine.LimitMaxMbps), c.cool)
 	}
 	sched := engine.NewScheduler(nics)
 	sched.SetAuto(c.auto && len(c.weights) == 0)
@@ -208,7 +197,7 @@ func (c *common) boot(mode func() string) (*engine.Scheduler, *engine.Balancer, 
 	bal := engine.NewBalancer(sched)
 	v6, ok := engine.ParseV6Mode(c.ipv6)
 	if !ok {
-		return nil, nil, fmt.Errorf(`-ipv6 must be auto, on or off, got %q`, c.ipv6)
+		return nil, nil, fmt.Errorf(i18n.S().CLI.ErrIPv6, c.ipv6)
 	}
 	bal.SetV6Mode(v6)
 
@@ -255,29 +244,30 @@ func describeNic(n nics.Nic, aliases ...map[string]string) string {
 		s += "  v6 " + n.IP6.String()
 	}
 	if n.Phone {
-		s += "  (phone hotspot)"
+		s += i18n.S().CLI.DescribePhoneHotspot
 	}
 	return s
 }
 
 func formatNICs(snap []engine.SlotStats, aliases ...map[string]string) string {
 	var sb strings.Builder
+	cli := i18n.S().CLI
 	for _, s := range snap {
 		gone := ""
 		if !s.Present {
-			gone = " (gone)"
+			gone = cli.StatsGone
 		}
 		// "link" is the adapter's total traffic by any app (Windows' counters); "via net-merge" is the
 		// part net-merge relayed. Apps that bind to adapters directly (qBittorrent) only show in "link".
 		lim := ""
 		if s.LimitMbps > 0 {
-			lim = "  limit " + limitPhrase(s.LimitMbps)
+			lim = cli.StatsLimit + limitPhrase(s.LimitMbps)
 		}
 		if s.Phone {
-			lim += "  phone"
+			lim += cli.StatsPhone
 		}
 		if s.CoolMbps > 0 {
-			lim += "  cooling at " + limitPhrase(s.CoolMbps)
+			lim += cli.StatsCoolingAt + limitPhrase(s.CoolMbps)
 		}
 		name := s.Name
 		if len(aliases) != 0 {
@@ -296,6 +286,7 @@ var (
 )
 
 func main() {
+	initLanguage(state.DefaultDir())
 	var cmd string
 	var args []string
 	switch {
@@ -304,7 +295,7 @@ func main() {
 	case defaultCmd != "":
 		cmd = defaultCmd
 	default:
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, usageText())
 		os.Exit(2)
 	}
 	switch cmd {
@@ -316,7 +307,7 @@ func main() {
 		}
 	case "autostart":
 		if len(args) != 1 || (args[0] != "on" && args[0] != "off" && args[0] != "status") {
-			fmt.Fprintln(os.Stderr, "usage: net-merge autostart on|off|status")
+			fmt.Fprintln(os.Stderr, i18n.S().CLI.UsageAutostart)
 			os.Exit(2)
 		}
 		if err := platform.Autostart(args[0]); err != nil {
@@ -350,13 +341,13 @@ func main() {
 	case "cleanup":
 		cmdCleanup()
 	default:
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, usageText())
 		os.Exit(2)
 	}
 }
 
 func die(err error) {
-	fmt.Fprintln(os.Stderr, "error:", err)
+	fmt.Fprintln(os.Stderr, i18n.S().CLI.ErrorPrefix, err)
 	if !platform.HasConsole() {
 		platform.ShowError(err.Error())
 	}
@@ -368,19 +359,20 @@ func cmdList(args []string) {
 	var c common
 	c.register(fs)
 	fs.Parse(args)
+	initLanguage(c.stateDir)
 	nics, skipped, err := c.nicsDetailed()
 	if err != nil {
 		die(err)
 	}
 	if len(nics) == 0 {
-		fmt.Println("No usable adapters found.")
+		fmt.Println(i18n.S().CLI.ListNoAdapters)
 	}
 	prefs, _ := state.LoadTrayPreferences(c.stateDir)
 	for _, n := range nics {
-		fmt.Printf("USE   %s  (index %d)\n", describeNic(n, prefs.Aliases), n.Index)
+		fmt.Printf(i18n.S().CLI.ListUse, describeNic(n, prefs.Aliases), n.Index)
 	}
 	for _, s := range skipped {
-		fmt.Printf("skip  %s: %s\n", state.AdapterLabel(s.Name, prefs.Aliases), s.Reason)
+		fmt.Printf(i18n.S().CLI.ListSkip, state.AdapterLabel(s.Name, prefs.Aliases), s.Reason)
 	}
 }
 
@@ -390,6 +382,7 @@ func cmdSocks(args []string) {
 	c.register(fs)
 	listen := fs.String("listen", "127.0.0.1:1080", "SOCKS5 listen address")
 	fs.Parse(args)
+	initLanguage(c.stateDir)
 	if err := c.setup(); err != nil {
 		die(err)
 	}
@@ -401,7 +394,7 @@ func cmdSocks(args []string) {
 	if err != nil {
 		die(err)
 	}
-	logx.Printf("net-merge SOCKS5 listening on %s\n", *listen)
+	logx.Printf(i18n.S().CLI.SocksListening, *listen)
 	die(engine.ServeSocks5(ln, bal))
 }
 
@@ -413,6 +406,7 @@ func cmdRun(args []string) {
 	crashAfter := fs.Duration("crash-after", 0, "test only: exit abruptly (no cleanup) after this long")
 	runFor := fs.Duration("for", 0, "turn off automatically after this long (0 = until stopped)")
 	fs.Parse(args)
+	initLanguage(c.stateDir)
 
 	if !platform.IsAdmin() {
 		// Re-run elevated, handing over where to log and keep state.
@@ -420,13 +414,13 @@ func cmdRun(args []string) {
 		child = append(child, "-state-dir", c.stateDir)
 		state.Prepare(c.stateDir) // as this user, so `net-merge off` can still drop markers in it
 		if err := platform.RelaunchElevated(child, *hidden); err != nil {
-			die(fmt.Errorf("could not start elevated: %w", err))
+			die(fmt.Errorf(i18n.S().CLI.RunCouldNotElevate, err))
 		}
-		fmt.Println("Approve the UAC prompt. System-wide mode runs in the new window; `net-merge off` turns it off.")
+		fmt.Println(i18n.S().CLI.RunApproveUAC)
 		return
 	}
 	if !platform.SingleInstance() {
-		fmt.Println("net-merge is already running (check the system tray, or run `net-merge off`).")
+		fmt.Println(i18n.S().CLI.RunAlreadyRunning)
 		return
 	}
 	if err := c.setup(); err != nil {
@@ -449,7 +443,7 @@ func cmdRun(args []string) {
 		logx.Printf("error: %v\n", err)
 		os.Exit(1)
 	}
-	logx.Printf("net-merge is ON: all IPv4 traffic is balanced across the adapters above. Ctrl+C or `net-merge off` to stop.\n")
+	logx.Printf("%s", i18n.S().CLI.RunOn)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -488,7 +482,7 @@ func cmdRun(args []string) {
 	}
 	t.Close()
 	state.Clear(c.stateDir)
-	logx.Printf("net-merge is OFF.\n")
+	logx.Printf("%s", i18n.S().CLI.RunOff)
 }
 
 // cmdControl implements `on`, `off` and `quit` against a running tray/run instance.
@@ -496,12 +490,13 @@ func cmdControl(name string, args []string) {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	dir := fs.String("state-dir", state.DefaultDir(), "state directory")
 	fs.Parse(args)
+	initLanguage(*dir)
 	if !platform.InstanceRunning() {
 		if name == "off" || name == "quit" {
-			fmt.Println("net-merge is not running (already off).")
+			fmt.Println(i18n.S().CLI.ControlNotRunningOff)
 			return
 		}
-		die(fmt.Errorf("net-merge is not running; start it with `net-merge tray`"))
+		die(fmt.Errorf("%s", i18n.S().CLI.ControlNotRunningStart))
 	}
 	_, wasOn := state.Read(*dir)
 	if err := state.SendMarker(*dir, name); err != nil {
@@ -513,15 +508,15 @@ func cmdControl(name string, args []string) {
 		_, on := state.Read(*dir)
 		switch {
 		case name == "on" && on == want:
-			fmt.Println("net-merge is ON.")
+			fmt.Println(i18n.S().CLI.ControlOn)
 			return
 		case name != "on" && !on:
-			fmt.Println("net-merge is OFF.")
+			fmt.Println(i18n.S().CLI.ControlOff)
 			return
 		}
 	}
 	_ = wasOn
-	die(fmt.Errorf("sent %q but it did not take effect (does this instance support it? run: net-merge tray)", name))
+	die(fmt.Errorf(i18n.S().CLI.ControlNoEffect, name))
 }
 
 func cmdStatus(args []string) {
@@ -529,17 +524,18 @@ func cmdStatus(args []string) {
 	dir := fs.String("state-dir", state.DefaultDir(), "state directory")
 	waybar := fs.Bool("waybar", false, "print one line of JSON for a waybar custom module")
 	fs.Parse(args)
+	initLanguage(*dir)
 	st, on := state.Read(*dir)
 	if *waybar {
 		fmt.Println(waybarJSON(st, on))
 		return
 	}
 	if !on {
-		fmt.Println("net-merge is OFF.")
+		fmt.Println(i18n.S().CLI.StatusOff)
 		return
 	}
 	prefs, _ := state.LoadTrayPreferences(*dir)
-	fmt.Printf("net-merge is ON (%s, pid %d, up %s)\nIPv6: %s\n%s", st.Mode, st.PID, time.Since(st.Since).Truncate(time.Second), st.V6, formatNICs(st.NICs, prefs.Aliases))
+	fmt.Printf(i18n.S().CLI.StatusOn, st.Mode, st.PID, time.Since(st.Since).Truncate(time.Second), st.V6, formatNICs(st.NICs, prefs.Aliases))
 }
 
 // cmdLimit lists the saved caps, or sets one. A running instance gets the change through a marker
@@ -549,6 +545,7 @@ func cmdLimit(args []string) {
 	fs := flag.NewFlagSet("limit", flag.ExitOnError)
 	dir := fs.String("state-dir", state.DefaultDir(), "state directory")
 	fs.Parse(args)
+	initLanguage(*dir)
 	rest := fs.Args()
 
 	if len(rest) == 0 {
@@ -557,7 +554,7 @@ func cmdLimit(args []string) {
 			die(err)
 		}
 		if len(limits) == 0 {
-			fmt.Println("No speed limits set.")
+			fmt.Println(i18n.S().CLI.LimitNone)
 			return
 		}
 		names := make([]string, 0, len(limits))
@@ -571,7 +568,7 @@ func cmdLimit(args []string) {
 		return
 	}
 	if len(rest) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: net-merge limit <adapter> <Mbit/s>   (0, off or unlimited removes the cap)")
+		fmt.Fprintln(os.Stderr, i18n.S().CLI.UsageLimit)
 		os.Exit(2)
 	}
 	name := strings.TrimSpace(rest[0])
@@ -584,9 +581,9 @@ func cmdLimit(args []string) {
 		die(err)
 	}
 	if live {
-		fmt.Printf("%s: %s.\n", name, limitPhrase(mbitPerSec))
+		fmt.Printf(i18n.S().CLI.LimitApplied, name, limitPhrase(mbitPerSec))
 	} else {
-		fmt.Printf("%s: %s. It takes effect the next time net-merge starts.\n", name, limitPhrase(mbitPerSec))
+		fmt.Printf(i18n.S().CLI.LimitPending, name, limitPhrase(mbitPerSec))
 	}
 }
 
@@ -622,7 +619,7 @@ func limitApply(dir, name string, mbitPerSec float64, running bool, wait time.Du
 			}
 		}
 		if time.Now().After(deadline) {
-			return true, fmt.Errorf("sent the limit, but the running instance did not apply it")
+			return true, fmt.Errorf("%s", i18n.S().CLI.LimitNotApplied)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -630,12 +627,13 @@ func limitApply(dir, name string, mbitPerSec float64, running bool, wait time.Du
 
 func limitPhrase(mbitPerSec float64) string {
 	if mbitPerSec <= 0 {
-		return "unlimited"
+		return i18n.S().CLI.LimitUnlimited
 	}
 	return strconv.FormatFloat(mbitPerSec, 'f', -1, 64) + " Mbit/s"
 }
 
 func cmdCleanup() {
+	initLanguage(state.DefaultDir())
 	if !platform.IsAdmin() {
 		if err := platform.RelaunchElevated([]string{"cleanup"}, false); err != nil {
 			die(err)
@@ -643,5 +641,5 @@ func cmdCleanup() {
 		return
 	}
 	tun.CleanupStale()
-	fmt.Println("done.")
+	fmt.Println(i18n.S().CLI.Done)
 }

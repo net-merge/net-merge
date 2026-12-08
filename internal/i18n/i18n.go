@@ -80,6 +80,71 @@ type Dict struct {
 
 	// Connection state words from the scheduler.
 	StUp, StNoInternet, StChecking string
+
+	// CLI command output (cmd/net-merge).
+	CLI CLIDict
+}
+
+// CLIDict is the text the command-line interface prints. English values are kept byte-for-byte
+// identical to the original literals, so the default English output and its tests do not change.
+type CLIDict struct {
+	Usage          string // the top-level help block
+	UsageAutostart string
+	UsageLimit     string
+	ErrorPrefix    string // "error:" (lowercase, for die)
+
+	ListNoAdapters string
+	ListUse        string // "USE   %s  (index %d)\n"
+	ListSkip       string // "skip  %s: %s\n"
+
+	RunApproveUAC      string
+	RunAlreadyRunning  string
+	RunOn              string // logx: the banner while merging
+	RunOff             string // logx: printed on stop
+	RunCouldNotElevate string // "could not start elevated: %w"
+
+	SocksListening string // logx: "net-merge SOCKS5 listening on %s\n"
+
+	ControlNotRunningOff   string
+	ControlNotRunningStart string // error
+	ControlOn              string
+	ControlOff             string
+	ControlNoEffect        string // "sent %q but it did not take effect..."
+
+	StatusOff string
+	StatusOn  string // "net-merge is ON (%s, pid %d, up %s)\nIPv6: %s\n%s"
+
+	LimitNone       string
+	LimitApplied    string // "%s: %s.\n"
+	LimitPending    string // "%s: %s. It takes effect the next time net-merge starts.\n"
+	LimitUnlimited  string // "unlimited" (lowercase, in the limit list)
+	LimitNotApplied string // "sent the limit, but the running instance did not apply it"
+
+	Done string // "done."
+
+	ErrMtu          string
+	ErrNoIPv4       string
+	ErrPhoneCool    string
+	ErrIPv6         string
+	ErrWeightFormat string // `want "Name=3", got %q`
+	ErrWeightPos    string // "weight must be > 0 in %q"
+
+	DescribePhoneHotspot string // "  (phone hotspot)"
+	StatsGone            string // " (gone)"
+	StatsLimit           string // "  limit "
+	StatsPhone           string // "  phone"
+	StatsCoolingAt       string // "  cooling at "
+
+	AliasUsage    string
+	AliasRemoved  string // "%s: display name removed.\n"
+	AliasSet      string // "%s: display name is %s.\n"
+	AliasNotSaved string // error: alias not applied by a running tray
+
+	ISPNamesUsage  string
+	ISPNamesResult string // "Show ISP Names is %s from the tray's next start.\n"
+
+	TrayApproveAdmin   string
+	TrayAlreadyRunning string
 }
 
 // State translates a connection state word from the scheduler ("up", "no internet", ...) into the
@@ -160,6 +225,86 @@ var en = Dict{
 	StUp:         "up",
 	StNoInternet: "no internet",
 	StChecking:   "checking",
+
+	CLI: CLIDict{
+		Usage: `net-merge: use all your network adapters at once.
+
+  net-merge tray       tray icon: its menu turns system-wide ON/OFF and shows speeds
+  net-merge run        system-wide ON in a console window (asks for admin/root); Ctrl+C or "off" turns it OFF
+  net-merge on|off     turn system-wide mode on/off in a running tray (off also works for run)
+  net-merge quit       turn it off and exit the tray
+  net-merge status     show whether it is on, and per-adapter load (-waybar: for a waybar module)
+  net-merge limit <adapter> <Mbit/s>   cap an adapter (0 or unlimited removes the cap)
+  net-merge limit      list the saved speed limits
+  net-merge alias <adapter> [name]   set a display name (omit name to remove it)
+  net-merge isp-names on|off   show each connection's provider in the tray (on by default)
+  net-merge socks      plain SOCKS5 proxy on 127.0.0.1:1080 (no admin, per-app)
+  net-merge list       show detected adapters
+  net-merge autostart on|off|status   start the tray at sign-in (Windows: no UAC prompt)
+  net-merge cleanup    remove leftover routes after a crash (admin/root)
+  net-merge install    macOS: sudo net-merge install lets the tray start without a password
+  net-merge version
+
+Flags for run/socks: -include "WiFi,Ethernet 3"  -weight "Name=3"  -auto-weight=false  -stats 5s
+Phone hotspots: -phone-cooling (slow a phone down after long heavy use)  -phone-cool 20  -phone "Name"
+`,
+		UsageAutostart: "usage: net-merge autostart on|off|status",
+		UsageLimit:     "usage: net-merge limit <adapter> <Mbit/s>   (0, off or unlimited removes the cap)",
+		ErrorPrefix:    "error:",
+
+		ListNoAdapters: "No usable adapters found.",
+		ListUse:        "USE   %s  (index %d)\n",
+		ListSkip:       "skip  %s: %s\n",
+
+		RunApproveUAC:      "Approve the UAC prompt. System-wide mode runs in the new window; `net-merge off` turns it off.",
+		RunAlreadyRunning:  "net-merge is already running (check the system tray, or run `net-merge off`).",
+		RunOn:              "net-merge is ON: all IPv4 traffic is balanced across the adapters above. Ctrl+C or `net-merge off` to stop.\n",
+		RunOff:             "net-merge is OFF.\n",
+		RunCouldNotElevate: "could not start elevated: %w",
+
+		SocksListening: "net-merge SOCKS5 listening on %s\n",
+
+		ControlNotRunningOff:   "net-merge is not running (already off).",
+		ControlNotRunningStart: "net-merge is not running; start it with `net-merge tray`",
+		ControlOn:              "net-merge is ON.",
+		ControlOff:             "net-merge is OFF.",
+		ControlNoEffect:        "sent %q but it did not take effect (does this instance support it? run: net-merge tray)",
+
+		StatusOff: "net-merge is OFF.",
+		StatusOn:  "net-merge is ON (%s, pid %d, up %s)\nIPv6: %s\n%s",
+
+		LimitNone:       "No speed limits set.",
+		LimitApplied:    "%s: %s.\n",
+		LimitPending:    "%s: %s. It takes effect the next time net-merge starts.\n",
+		LimitUnlimited:  "unlimited",
+		LimitNotApplied: "sent the limit, but the running instance did not apply it",
+
+		Done: "done.",
+
+		ErrMtu:          "-mtu must be between 1280 and 65535, got %d",
+		ErrNoIPv4:       "no usable IPv4 adapters found (try: net-merge list)",
+		ErrPhoneCool:    "-phone-cool must be between 0 and %.0f Mbit/s, got %v",
+		ErrIPv6:         "-ipv6 must be auto, on or off, got %q",
+		ErrWeightFormat: `want "Name=3", got %q`,
+		ErrWeightPos:    "weight must be > 0 in %q",
+
+		DescribePhoneHotspot: "  (phone hotspot)",
+		StatsGone:            " (gone)",
+		StatsLimit:           "  limit ",
+		StatsPhone:           "  phone",
+		StatsCoolingAt:       "  cooling at ",
+
+		AliasUsage:    "usage: net-merge alias <adapter> [display name]   (omit the display name to remove it)",
+		AliasRemoved:  "%s: display name removed.\n",
+		AliasSet:      "%s: display name is %s.\n",
+		AliasNotSaved: "sent the alias, but the running instance did not save it (it may need updating)",
+
+		ISPNamesUsage:  "usage: net-merge isp-names on|off",
+		ISPNamesResult: "Show ISP Names is %s from the tray's next start.\n",
+
+		TrayApproveAdmin:   "Approve the admin prompt. Look for the net-merge icon in the system tray (^ overflow arrow) or menu bar.",
+		TrayAlreadyRunning: "net-merge is already running.",
+	},
 }
 
 var zh = Dict{
@@ -219,6 +364,86 @@ var zh = Dict{
 	StUp:         "正常",
 	StNoInternet: "无网络",
 	StChecking:   "检测中",
+
+	CLI: CLIDict{
+		Usage: `net-merge：同时使用你所有的网卡。
+
+  net-merge tray       托盘图标：菜单可开关系统级模式并显示速度
+  net-merge run        在控制台窗口中开启系统级模式（需要管理员/root）；Ctrl+C 或 "off" 关闭
+  net-merge on|off     在运行中的托盘里开关系统级模式（off 也适用于 run）
+  net-merge quit       关闭并退出托盘
+  net-merge status     显示是否开启，以及各网卡负载（-waybar：供 waybar 模块使用）
+  net-merge limit <网卡> <Mbit/s>   限制某网卡（0 或 unlimited 取消限制）
+  net-merge limit      列出已保存的速度限制
+  net-merge alias <网卡> [名称]   设置显示名称（省略名称则移除）
+  net-merge isp-names on|off   在托盘中显示每条连接的运营商（默认开启）
+  net-merge socks      在 127.0.0.1:1080 上提供纯 SOCKS5 代理（无需管理员，按应用）
+  net-merge list       显示检测到的网卡
+  net-merge autostart on|off|status   登录时启动托盘（Windows：无 UAC 提示）
+  net-merge cleanup    崩溃后清除残留路由（管理员/root）
+  net-merge install    macOS：sudo net-merge install 让托盘无需密码即可启动
+  net-merge version
+
+run/socks 的参数：-include "WiFi,Ethernet 3"  -weight "Name=3"  -auto-weight=false  -stats 5s
+手机热点：-phone-cooling（长时间重度使用后放慢手机）  -phone-cool 20  -phone "名称"
+`,
+		UsageAutostart: "用法：net-merge autostart on|off|status",
+		UsageLimit:     "用法：net-merge limit <网卡> <Mbit/s>   （0、off 或 unlimited 取消限制）",
+		ErrorPrefix:    "错误：",
+
+		ListNoAdapters: "未找到可用的网卡。",
+		ListUse:        "使用   %s  （索引 %d）\n",
+		ListSkip:       "跳过  %s: %s\n",
+
+		RunApproveUAC:      "请批准 UAC 提权提示。系统级模式在新窗口中运行；用 `net-merge off` 关闭。",
+		RunAlreadyRunning:  "net-merge 已在运行（查看系统托盘，或运行 `net-merge off`）。",
+		RunOn:              "net-merge 已开启：所有 IPv4 流量已在上述网卡间均衡。按 Ctrl+C 或 `net-merge off` 停止。\n",
+		RunOff:             "net-merge 已关闭。\n",
+		RunCouldNotElevate: "无法以提权方式启动：%w",
+
+		SocksListening: "net-merge SOCKS5 正在监听 %s\n",
+
+		ControlNotRunningOff:   "net-merge 未运行（已关闭）。",
+		ControlNotRunningStart: "net-merge 未运行；请用 `net-merge tray` 启动",
+		ControlOn:              "net-merge 已开启。",
+		ControlOff:             "net-merge 已关闭。",
+		ControlNoEffect:        "已发送 %q，但未生效（该实例是否支持？运行：net-merge tray）",
+
+		StatusOff: "net-merge 已关闭。",
+		StatusOn:  "net-merge 已开启（%s，pid %d，运行 %s）\nIPv6：%s\n%s",
+
+		LimitNone:       "未设置速度限制。",
+		LimitApplied:    "%s：%s。\n",
+		LimitPending:    "%s：%s。将在下次 net-merge 启动时生效。\n",
+		LimitUnlimited:  "不限速",
+		LimitNotApplied: "已发送限速，但运行中的实例未应用",
+
+		Done: "完成。",
+
+		ErrMtu:          "-mtu 必须在 1280 到 65535 之间，当前为 %d",
+		ErrNoIPv4:       "未找到可用的 IPv4 网卡（试试：net-merge list）",
+		ErrPhoneCool:    "-phone-cool 必须在 0 到 %.0f Mbit/s 之间，当前为 %v",
+		ErrIPv6:         "-ipv6 必须为 auto、on 或 off，当前为 %q",
+		ErrWeightFormat: `期望 "Name=3"，得到 %q`,
+		ErrWeightPos:    "权重必须 > 0，位于 %q",
+
+		DescribePhoneHotspot: "  （手机热点）",
+		StatsGone:            " （已移除）",
+		StatsLimit:           "  限速 ",
+		StatsPhone:           "  手机",
+		StatsCoolingAt:       "  降温至 ",
+
+		AliasUsage:    "用法：net-merge alias <网卡> [显示名]   （省略显示名则移除）",
+		AliasRemoved:  "%s：显示名已移除。\n",
+		AliasSet:      "%s：显示名为 %s。\n",
+		AliasNotSaved: "已发送别名，但运行中的实例未保存（可能需要更新）",
+
+		ISPNamesUsage:  "用法：net-merge isp-names on|off",
+		ISPNamesResult: "将从托盘下次启动起 %s 显示运营商名称。\n",
+
+		TrayApproveAdmin:   "请批准管理员提权提示。在系统托盘（^ 溢出箭头）或菜单栏中查找 net-merge 图标。",
+		TrayAlreadyRunning: "net-merge 已在运行。",
+	},
 }
 
 // dicts lets Set look a translation up by code.
