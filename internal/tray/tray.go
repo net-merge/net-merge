@@ -150,7 +150,7 @@ func (u *trayUI) setupMenu() *menuItem {
 	}
 	u.langItem = addMenuItem(d.Language, "")
 	u.langItems = map[i18n.Lang]*menuItem{}
-	for _, l := range []i18n.Lang{i18n.LangEN, i18n.LangZH} {
+	for _, l := range i18n.All() {
 		it := u.langItem.AddSubMenuItemCheckbox(langName(l), "", i18n.Current() == l)
 		u.langItems[l] = it
 		go func(l i18n.Lang) {
@@ -173,15 +173,10 @@ func (u *trayUI) setupMenu() *menuItem {
 	return u.quitItem
 }
 
-// langName is how each language labels itself in the Language submenu (English and Chinese stay in
-// their own scripts, so either is recognizable).
+// langName is how each language labels itself in the Language submenu — each Dict carries its own
+// LangName, so this is just a thin wrapper over i18n.LangName.
 func langName(l i18n.Lang) string {
-	switch l {
-	case i18n.LangZH:
-		return i18n.S().LangChinese
-	default:
-		return i18n.S().LangEnglish
-	}
+	return i18n.LangName(l)
 }
 
 // localizeStatic rewrites every menu row whose text does not change with the connection state, so a
