@@ -3,6 +3,14 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- **Memory and CPU no longer climb over hours of merging.** Since 0.4.2, a connection the app had
+  finished with stayed open for good when the server neither answered nor closed it, and over hours
+  these piled up to gigabytes of memory. Such a connection now ends 60 seconds after the last data,
+  as before 0.4.2, while a download the app is still reading keeps going (#119).
+
 ## [0.4.3] - 2026-12-08
 
 ### Fixed

@@ -2,6 +2,7 @@ package tun
 
 import (
 	"net"
+	"sync/atomic"
 	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -92,19 +93,36 @@ func setTCPOptions(s *stack.Stack, ep tcpip.Endpoint) {
 // keepReading keeps a download going after the app has finished sending. Once one direction ends,
 // tun2socks gives the other 60 s through SetReadDeadline (its half-close timeout), so an app that sent
 // its request and half-closed, as nc and some download tools do, lost the download a minute later.
-// The server still ends the connection as usual.
-type keepReading struct{ net.Conn }
+// The 60 s now count from the last data received instead. Ignoring the deadline altogether kept
+// every connection whose server neither answers nor closes, which piled up to gigabytes (#119).
+type keepReading struct {
+	net.Conn
+	idle atomic.Int64 // the half-close timeout in nanoseconds, once tun2socks has set it
+}
 
-func (keepReading) SetReadDeadline(time.Time) error { return nil }
+func (c *keepReading) SetReadDeadline(t time.Time) error {
+	if !t.IsZero() {
+		c.idle.Store(int64(time.Until(t)))
+	}
+	return c.Conn.SetReadDeadline(t)
+}
 
-func (c keepReading) CloseRead() error {
+func (c *keepReading) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if d := c.idle.Load(); n > 0 && d > 0 {
+		c.Conn.SetReadDeadline(time.Now().Add(time.Duration(d)))
+	}
+	return n, err
+}
+
+func (c *keepReading) CloseRead() error {
 	if cr, ok := c.Conn.(interface{ CloseRead() error }); ok {
 		return cr.CloseRead()
 	}
 	return nil
 }
 
-func (c keepReading) CloseWrite() error {
+func (c *keepReading) CloseWrite() error {
 	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
 		return cw.CloseWrite()
 	}
