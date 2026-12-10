@@ -3,6 +3,15 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- **SOCKS5 refusals arrive on Windows.** When the proxy refused a request (an unsupported command such as
+  UDP ASSOCIATE, an unknown address type, or a destination it could not reach), it closed the connection with
+  part of the request still unread. That sends a reset, and Windows then dropped the refusal before the client
+  read it, so the client saw "connection forcibly closed" instead of the reason. The proxy now ends its side
+  first and reads the rest of the request before closing.
+
 ## [0.4.5] - 2026-12-10
 
 ### Changed

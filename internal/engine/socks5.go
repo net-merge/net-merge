@@ -24,6 +24,17 @@ func socksReply(c net.Conn, rep byte) {
 	c.Write([]byte{0x05, rep, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 }
 
+// socksRefuse answers rep and closes cleanly: it ends its side of the stream first, then reads what the client still
+// sends of its request. Closing with bytes unread sends a reset, and Windows then drops the reply before it is read.
+func socksRefuse(c net.Conn, rep byte) {
+	socksReply(c, rep)
+	if hc, ok := c.(interface{ CloseWrite() error }); ok && hc.CloseWrite() == nil {
+		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		io.Copy(io.Discard, io.LimitReader(c, 512)) // the longest request is 262 bytes
+	}
+	c.Close()
+}
+
 func (b *Balancer) handleSocks5(c net.Conn) {
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 
@@ -50,8 +61,7 @@ func (b *Balancer) handleSocks5(c net.Conn) {
 		return
 	}
 	if req[1] != 0x01 { // CONNECT only; UDP ASSOCIATE comes with the TUN front-end
-		socksReply(c, repCmdUnsupported)
-		c.Close()
+		socksRefuse(c, repCmdUnsupported)
 		return
 	}
 	var host string
@@ -83,8 +93,7 @@ func (b *Balancer) handleSocks5(c net.Conn) {
 		}
 		host = net.IP(a[:]).String()
 	default:
-		socksReply(c, repAtypUnsupported)
-		c.Close()
+		socksRefuse(c, repAtypUnsupported)
 		return
 	}
 	var p [2]byte
@@ -103,8 +112,7 @@ func (b *Balancer) handleSocks5(c net.Conn) {
 		if errors.As(err, &de) {
 			rep = de.rep
 		}
-		socksReply(c, rep)
-		c.Close()
+		socksRefuse(c, rep)
 		return
 	}
 	c.SetDeadline(time.Time{})
