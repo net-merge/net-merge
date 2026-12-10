@@ -10,6 +10,9 @@ entry here before pushing a version tag.
   finished with stayed open for good when the server neither answered nor closed it, and over hours
   these piled up to gigabytes of memory. Such a connection now ends 60 seconds after the last data,
   as before 0.4.2, while a download the app is still reading keeps going (#119).
+- **An adapter that is unplugged and plugged back in is used again.** It can come back under a new
+  interface number while an old connection still holds it, and net-merge kept sending new
+  connections to the old number. Thanks @RubberDuck-OpenSourceTeam (#117).
 
 ## [0.4.3] - 2026-12-08
 
