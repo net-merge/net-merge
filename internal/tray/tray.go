@@ -124,7 +124,7 @@ func (u *trayUI) setupMenu() *menuItem {
 		r.Hide()
 	}
 	addSeparator()
-	u.ispItem = addMenuItemCheckbox("Show ISP Names", "Asks ipwho.is (ipinfo.io as fallback) through each adapter; each service receives that adapter's public IP. On until you untick it.", u.prefs.LookupISP)
+	u.ispItem = addMenuItemCheckbox("Show ISP Names", "Asks isp-api.net-merge.org, our own lookup with no logs, through each adapter; it sees that adapter's public IP. On until you untick it.", u.prefs.LookupISP)
 	u.v6Item = addMenuItemCheckbox("Use All Adapters", "Ticked: apps are pushed to IPv4 so every adapter is used. Unticked: IPv6 is allowed and funnels onto the adapters that have it.", u.bal.V6Mode() == engine.V6Auto)
 	u.gameItem = addMenuItemCheckbox("Game Mode", "Detects active game or voice UDP streams and keeps new downloads off that connection.", u.sched.GameMode())
 	u.autoItem = addMenuItemCheckbox("Auto-Pause", "Pauses merging by itself when fewer than two connections have internet, and starts it again when a second one works. Pausing or starting by hand always wins.", u.ap.enabled)

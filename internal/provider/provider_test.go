@@ -18,15 +18,13 @@ import (
 
 func TestSmallJSONNamesAndUntrustedResponses(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
-		{`{"success":true,"connection":{"isp":"Example ISP"}}`, "Example ISP"},
-		{`{"org":"AS12345 Example ISP"}`, "Example ISP"},
-		{`{"org":"  AS12345 Example ISP  "}`, "Example ISP"},
-		{`{"org":"ASword Broadband"}`, "ASword"},
-		{`{"connection":{"isp":"A\nB\tC\u202e"}}`, "ABC"},
-		{`{"success":false,"connection":{"isp":"Ignore me"}}`, ""},
-		{`{"error":true,"org":"Ignore me"}`, ""},
-		{`{"org":""}`, ""},
-		{`{"org":"` + strings.Repeat("x", 33<<10) + `"}`, ""},
+		{`{"asn":9498,"name":"Bharti Airtel Limited","short":"Airtel"}`, "Airtel"},
+		{`{"asn":9498,"name":"Bharti Airtel Limited"}`, "Airtel"},
+		{`{"asn":24186,"name":"RailTel Corporation of India Ltd."}`, "RailTel"},
+		{`{"name":"A\nB\tC\u202e"}`, "ABC"},
+		{`{"error":"unknown network"}`, ""},
+		{`{"name":""}`, ""},
+		{`{"name":"` + strings.Repeat("x", 33<<10) + `"}`, ""},
 		{`<html>not JSON</html>`, ""},
 	} {
 		t.Run(tc.body[:min(len(tc.body), 45)], func(t *testing.T) {
@@ -40,29 +38,22 @@ func TestSmallJSONNamesAndUntrustedResponses(t *testing.T) {
 	}
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-func TestLookupFallsBackWithoutFetchingImages(t *testing.T) {
+// Only RoutEngine's own server is asked, once per address family the adapter has.
+func TestLookupAsksOnlyOurServer(t *testing.T) {
 	var urls []string
 	c := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		urls = append(urls, req.URL.String())
-		if req.URL.String() == primaryURL {
-			return nil, errors.New("primary offline")
-		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"org":"AS123 Example ISP"}`))}, nil
+		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(`{"error":"unknown network"}`))}, nil
 	})}
-	got, err := lookupWith(context.Background(), nics.Nic{IP: net.ParseIP("192.168.1.2")}, func(_ nics.Nic, v6 bool) *http.Client {
-		if v6 {
-			t.Fatal("IPv4 adapter tried an IPv6 socket")
-		}
-		return c
-	})
-	if err != nil || got != "Example ISP" || len(urls) != 2 || urls[0] != primaryURL || urls[1] != fallbackURL {
-		t.Fatalf("got=%q err=%v requests=%v", got, err, urls)
+	_, err := lookupWith(context.Background(), nics.Nic{IP: net.ParseIP("192.168.1.2"), IP6: net.ParseIP("2001:db8::2")}, func(nics.Nic, bool) *http.Client { return c })
+	if err == nil || len(urls) != 2 || urls[0] != ispURL || urls[1] != ispURL || ispURL != "https://isp-api.net-merge.org/" {
+		t.Fatalf("urls=%v err=%v", urls, err)
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestPinnedClientHasNoProxyAndRejectsHTTPRedirects(t *testing.T) {
 	c := clientFor(nics.Nic{Index: 7, IP: net.ParseIP("192.168.1.2")}, false)

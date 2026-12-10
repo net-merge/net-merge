@@ -3,6 +3,13 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Changed
+- **Provider names come from net-merge's own lookup.** The tray asks
+  [isp-api.net-merge.org](https://github.com/net-merge/isp-api), which is open source, keeps no logs and
+  stores no addresses, instead of `ipwho.is` and `ipinfo.io`. Nothing else is asked.
+
 ## [0.4.4] - 2026-12-10
 
 ### Fixed

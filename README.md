@@ -52,7 +52,7 @@ A real test with Wi-Fi + an Android USB tether + an iPhone hotspot, 9 downloads 
 ## Adapter icons and names
 
 The tray menu shows a Wi-Fi, Ethernet, phone/USB tether or generic icon beside each adapter.
-**Show ISP Names** is on by default. The tray asks `ipwho.is` (or `ipinfo.io` if that fails) through each adapter; the service receives that adapter's public IP. The ISP name is cached until the adapter disappears or its address changes. No logos are downloaded. Untick it to stop the lookups; untick and tick it to retry a failed one. The Windows installer asks too (silent install: `/MERGETASKS=!ispnames`), and `net-merge isp-names off` does the same from a terminal (on a Mac, with `sudo`).
+**Show ISP Names** is on by default. The tray asks [isp-api.net-merge.org](https://github.com/net-merge/isp-api), net-merge's own open-source lookup that keeps no logs, through each adapter; it sees that adapter's public IP. The ISP name is cached until the adapter disappears or its address changes. No logos are downloaded. Untick it to stop the lookups; untick and tick it to retry a failed one. The Windows installer asks too (silent install: `/MERGETASKS=!ispnames`), and `net-merge isp-names off` does the same from a terminal (on a Mac, with `sudo`).
 
 Give an adapter a display name with `net-merge alias "Ethernet 5" "Home connection"`.
 Remove it with `net-merge alias "Ethernet 5"`. The name appears in the tray, `status` and `list`;
@@ -640,14 +640,15 @@ connects to:
   connection that sends no data, to see whether each of your connections has internet.
 - `api.github.com`: the tray reads the newest release number, at start and every 6 hours, unless you
   untick *Check For Updates*.
-- From v0.4.0, `ipwho.is`, or `ipinfo.io` if that fails: the tray asks who provides each connection, to
-  show the provider's name beside it. The service sees that connection's public IP address. This is on
-  by default; untick *Show ISP Names* in the menu to stop it.
+- `isp-api.net-merge.org`: the tray asks who provides each connection, to show the provider's name
+  beside it. This is net-merge's own lookup ([source](https://github.com/net-merge/isp-api)); it sees
+  that connection's public IP address, looks it up in memory and keeps no logs. Versions 0.4.0 to 0.4.4
+  asked `ipwho.is`, or `ipinfo.io` if that failed. This is on by default; untick *Show ISP Names* in the
+  menu to stop it.
 
 Their privacy policies: [Cloudflare](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/),
 [Google](https://developers.google.com/speed/public-dns/privacy),
-[GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement),
-[ipwho.is](https://ipwhois.io/privacy), [ipinfo.io](https://ipinfo.io/privacy-policy).
+[GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 The Linux package server, `pkg.net-merge.org`, counts how many different computers check for updates each
 day. For that it keeps a salted hash of each IP address, for that day only.
