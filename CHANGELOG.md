@@ -3,7 +3,7 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
-## [Unreleased]
+## [0.4.4] - 2026-12-10
 
 ### Fixed
 - **Memory and CPU no longer climb over hours of merging.** Since 0.4.2, a connection the app had
