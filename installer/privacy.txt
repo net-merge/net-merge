@@ -11,7 +11,7 @@ connects to:
 
   - isp-api.net-merge.org, net-merge's own lookup (github.com/net-merge/isp-api): the tray asks who
     provides each connection, to show the provider's name. It sees that connection's public IP
-    address and keeps no logs. This is on by default.
+    address and keeps no logs; requests pass through Cloudflare. This is on by default.
     Untick "Show ISP names" on the next pages, or "Show ISP Names" in the tray menu, to stop it.
 
 Privacy policy and code signing policy: https://net-merge.org/#code-signing

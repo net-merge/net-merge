@@ -641,8 +641,8 @@ connects to:
 - `api.github.com`: the tray reads the newest release number, at start and every 6 hours, unless you
   untick *Check For Updates*.
 - `isp-api.net-merge.org`: the tray asks who provides each connection, to show the provider's name
-  beside it. This is net-merge's own lookup ([source](https://github.com/net-merge/isp-api)); it sees
-  that connection's public IP address, looks it up in memory and keeps no logs. Versions 0.4.0 to 0.4.4
+  beside it. This is net-merge's own lookup ([source](https://github.com/net-merge/isp-api)), reached
+  through Cloudflare; it sees that connection's public IP address, looks it up in memory and keeps no logs. Versions 0.4.0 to 0.4.4
   asked `ipwho.is`, or `ipinfo.io` if that failed. This is on by default; untick *Show ISP Names* in the
   menu to stop it.
 
