@@ -3,7 +3,7 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
-## [Unreleased]
+## [0.4.5] - 2026-12-10
 
 ### Changed
 - **Provider names come from net-merge's own lookup.** The tray asks
