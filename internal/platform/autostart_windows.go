@@ -106,11 +106,21 @@ func SetAutostart(on bool) error {
 	if d := os.Getenv("USERDOMAIN"); d != "" {
 		user = d + `\` + user
 	}
-	tmp := filepath.Join(os.TempDir(), "net-merge-task.xml")
-	if err := os.WriteFile(tmp, utf16le(taskXML(user, trayExe())), 0o600); err != nil {
+	// Next to the program, not in Temp: there any program running as this user, without admin rights, could
+	// swap the file before schtasks reads it, and the task runs with admin rights at every sign-in.
+	f, err := os.CreateTemp(filepath.Dir(trayExe()), "task-*.xml")
+	if err != nil {
 		return err
 	}
+	tmp := f.Name()
 	defer os.Remove(tmp)
+	_, err = f.Write(utf16le(taskXML(user, trayExe())))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
 	return run("schtasks", "/Create", "/F", "/TN", taskName, "/XML", tmp)
 }
 

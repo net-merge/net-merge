@@ -1,4 +1,6 @@
-// Package provider discovers ISP names through each adapter, only on demand.
+// Package provider finds each adapter's ISP name, only on demand. It asks isp-api (isp-api.net-merge.org, our own
+// open-source lookup with no logs: https://github.com/net-merge/isp-api) through the adapter itself, so the service
+// sees that adapter's public address and answers with its provider. No other service is asked.
 package provider
 
 import (
@@ -162,8 +164,8 @@ func clientFor(n nics.Nic, v6 bool) *http.Client {
 	}
 }
 
-const primaryURL = "https://ipwho.is/?fields=success,connection.isp"
-const fallbackURL = "https://ipinfo.io/json"
+// ispURL answers for the address asking: {"ip":"…","asn":9498,"name":"Bharti Airtel Limited","short":"Airtel"}.
+var ispURL = "https://isp-api.net-merge.org/"
 
 func lookup(ctx context.Context, n nics.Nic) (string, error) {
 	return lookupWith(ctx, n, clientFor)
@@ -175,14 +177,11 @@ func lookupWith(ctx context.Context, n nics.Nic, client func(nics.Nic, bool) *ht
 		if (!v6 && n.IP == nil) || (v6 && n.IP6 == nil) {
 			continue
 		}
-		c := client(n, v6)
-		for _, endpoint := range []string{primaryURL, fallbackURL} {
-			name, err := query(ctx, c, endpoint)
-			if err == nil {
-				return name, nil
-			}
-			lastErr = err
+		name, err := query(ctx, client(n, v6), ispURL)
+		if err == nil {
+			return name, nil
 		}
+		lastErr = err
 	}
 	return "", lastErr
 }
@@ -201,26 +200,14 @@ func query(ctx context.Context, client *http.Client, endpoint string) (string, e
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("ISP lookup: HTTP %d", resp.StatusCode)
 	}
-	var body struct {
-		Success    *bool
-		Error      bool
-		Org        string
-		Connection struct{ ISP string }
-	}
+	var body struct{ Name, Short string }
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<10)).Decode(&body); err != nil {
 		return "", err
 	}
-	if body.Error || (body.Success != nil && !*body.Success) {
-		return "", fmt.Errorf("ISP lookup was unsuccessful")
-	}
-	name := body.Connection.ISP
+	name := cleanName(body.Short)
 	if name == "" {
-		name = strings.TrimSpace(body.Org)
-		if asn, rest, ok := strings.Cut(name, " "); ok && strings.HasPrefix(asn, "AS") && len(asn) > 2 && strings.Trim(asn[2:], "0123456789") == "" {
-			name = rest
-		}
+		name = shortISP(cleanName(body.Name))
 	}
-	name = shortISP(cleanName(name))
 	if name == "" {
 		return "", fmt.Errorf("ISP lookup returned no name")
 	}

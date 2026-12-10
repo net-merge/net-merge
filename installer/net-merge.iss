@@ -41,7 +41,7 @@ UsedUserAreasWarning=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "ispnames"; Description: "Show ISP names (asks ipwho.is who provides each connection)"; GroupDescription: "Privacy:"
+Name: "ispnames"; Description: "Show ISP names (asks isp-api.net-merge.org who provides each connection)"; GroupDescription: "Privacy:"
 Name: "autostart"; Description: "Start net-merge when I sign in (no UAC prompt)"; GroupDescription: "Startup:"; Flags: unchecked
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 

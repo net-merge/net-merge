@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -246,10 +247,14 @@ func restoreStrongHost() {
 	os.Remove(strongHostFile)
 }
 
+// restoreLine is the only shape of line putBack acts on. The file sits in the Temp folder, where programs without
+// admin rights can write, and its words become arguments of netsh run as administrator.
+var restoreLine = regexp.MustCompile(`^ipv[46] \d+ weakhostsend=(enabled|disabled) forwarding=(enabled|disabled)$`)
+
 func putBack(lines []string) {
 	for _, l := range lines {
 		f := strings.Fields(l) // ipv4 14 weakhostsend=enabled forwarding=disabled
-		if len(f) == 4 {
+		if len(f) == 4 && restoreLine.MatchString(strings.Join(f, " ")) {
 			run("netsh", "interface", f[0], "set", "interface", "interface="+f[1], f[2], f[3], "store=active")
 		}
 	}
