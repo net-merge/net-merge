@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"net-merge/internal/i18n"
 	"net-merge/internal/platform"
 	"net-merge/internal/state"
 )
@@ -15,9 +16,10 @@ func cmdAlias(args []string) {
 	fs := flag.NewFlagSet("alias", flag.ExitOnError)
 	dir := fs.String("state-dir", state.DefaultDir(), "state directory")
 	fs.Parse(args)
+	initLanguage(*dir)
 	rest := fs.Args()
 	if len(rest) < 1 || len(rest) > 2 {
-		fmt.Fprintln(os.Stderr, "usage: net-merge alias <adapter> [display name]   (omit the display name to remove it)")
+		fmt.Fprintln(os.Stderr, i18n.S().CLI.AliasUsage)
 		os.Exit(2)
 	}
 	name, alias := strings.TrimSpace(rest[0]), ""
@@ -28,9 +30,9 @@ func cmdAlias(args []string) {
 		die(err)
 	}
 	if alias == "" {
-		fmt.Printf("%s: display name removed.\n", name)
+		fmt.Printf(i18n.S().CLI.AliasRemoved, name)
 	} else {
-		fmt.Printf("%s: display name is %s.\n", name, alias)
+		fmt.Printf(i18n.S().CLI.AliasSet, name, alias)
 	}
 }
 
@@ -50,7 +52,7 @@ func aliasApply(dir, name, alias string, running bool, wait time.Duration) error
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("sent the alias, but the running instance did not save it (it may need updating)")
+			return fmt.Errorf("%s", i18n.S().CLI.AliasNotSaved)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

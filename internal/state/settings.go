@@ -24,6 +24,8 @@ type Settings struct {
 	// PlainMenu makes a click on the Windows tray icon open the plain native menu instead of the drawn
 	// one, for remote desktop and streaming tools that close the drawn menu as soon as it opens (#114).
 	PlainMenu bool `json:"plain_menu"`
+	// Language is the tray's UI language ("en" or "zh"). Empty means detect from the system, or English.
+	Language string `json:"language,omitempty"`
 }
 
 type settingsFile struct {
