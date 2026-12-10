@@ -974,6 +974,14 @@ func clickedOutside() (bool, uintptr) {
 	return !isCaptureOverlay(root), root
 }
 
+// overflowClass is the tray's overflow panel (the ^ button's flyout). A menu opened from an icon in it loses the
+// foreground to the panel about 50 ms later, when the panel closes itself (#114).
+const overflowClass = "TopLevelWindowForOverflowXamlIsland"
+
+// reclaims reports whether the menu takes the foreground back from the window of class cls instead of closing:
+// only from the overflow panel, and only in its first second, while the panel is still closing.
+func reclaims(cls string, open time.Duration) bool { return cls == overflowClass && open < time.Second }
+
 // lostFocus reports whether another window has taken the foreground from the menu, which closes it as
 // it would close the desktop's menu. A screen capture overlay doesn't count: it comes up over the menu
 // to take a picture of it. Nor does a menu that Windows never gave the foreground in the first place.
@@ -993,6 +1001,10 @@ func lostFocus() bool {
 		return false
 	}
 	if !isCaptureOverlay(fg) {
+		if reclaims(windowClass(fg), time.Since(levels[0].shownAt)) {
+			pSetForegroundWindow.Call(levels[0].hwnd) // tried again on the next tick if Windows refuses
+			return false
+		}
 		return true
 	}
 	// A screenshot takes seconds. Anything that stays on top of the whole screen far longer, like
