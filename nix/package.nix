@@ -19,7 +19,7 @@
     ];
   };
 
-  vendorHash = "sha256-pPUwE31orUbyS7NkomRz91e1uzKAQNh0IoL9Z75Raj4=";
+  vendorHash = "sha256-Px4B4SpIxul/b96P6J4vj49K6UYEKfOi1mlnfh9EBiM=";
   subPackages = [ "cmd/net-merge" ];
   env.CGO_ENABLED = 0;
   ldflags = [

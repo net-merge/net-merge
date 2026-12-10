@@ -13,6 +13,8 @@ entry here before pushing a version tag.
 - **An adapter that is unplugged and plugged back in is used again.** It can come back under a new
   interface number while an old connection still holds it, and net-merge kept sending new
   connections to the old number. Thanks @RubberDuck-OpenSourceTeam (#117).
+- **Nix: the flake builds again.** Its Go module hash was not updated with 0.4.3's dependency
+  update, so building 0.4.3 with Nix failed.
 
 ## [0.4.3] - 2026-12-08
 
