@@ -3,6 +3,19 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [0.4.4] - 2026-12-10
+
+### Fixed
+- **Memory and CPU no longer climb over hours of merging.** Since 0.4.2, a connection the app had
+  finished with stayed open for good when the server neither answered nor closed it, and over hours
+  these piled up to gigabytes of memory. Such a connection now ends 60 seconds after the last data,
+  as before 0.4.2, while a download the app is still reading keeps going (#119).
+- **An adapter that is unplugged and plugged back in is used again.** It can come back under a new
+  interface number while an old connection still holds it, and net-merge kept sending new
+  connections to the old number. Thanks @RubberDuck-OpenSourceTeam (#117).
+- **Nix: the flake builds again.** Its Go module hash was not updated with 0.4.3's dependency
+  update, so building 0.4.3 with Nix failed.
+
 ## [0.4.3] - 2026-12-08
 
 ### Fixed

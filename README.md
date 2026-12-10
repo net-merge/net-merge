@@ -626,7 +626,7 @@ net-merge is free. If it saves you time, you can [support it on Ko-fi](https://k
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/).
 
-Signing is being set up: releases up to v0.4.3 are not signed.
+Signing is being set up: releases up to v0.4.4 are not signed.
 
 - Committers and reviewers: [@rohit267](https://github.com/rohit267)
 - Approvers: [@rohit267](https://github.com/rohit267)

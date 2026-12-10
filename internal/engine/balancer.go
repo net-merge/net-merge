@@ -150,8 +150,8 @@ func (b *Balancer) DialTCP(ctx context.Context, host string, port int) (net.Conn
 		}
 		tried[sl.key] = struct{}{}
 		d := net.Dialer{
-			LocalAddr: &net.TCPAddr{IP: sl.ip(f)},            // binding the source IP pins the flow to this NIC
-			Control:   nics.ForceEgress(sl.Index, f == Fam6), // and this forces egress even if the TUN's routes match
+			LocalAddr: &net.TCPAddr{IP: sl.ip(f)},              // binding the source IP pins the flow to this NIC
+			Control:   nics.ForceEgress(sl.Index(), f == Fam6), // and this forces egress even if the TUN's routes match
 			Timeout:   b.ConnectTimeout,
 			KeepAlive: b.S.keepAlive(sl),
 		}
