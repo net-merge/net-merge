@@ -8,7 +8,19 @@ entry here before pushing a version tag.
 ### Changed
 - **Provider names come from net-merge's own lookup.** The tray asks
   [isp-api.net-merge.org](https://github.com/net-merge/isp-api), which is open source, keeps no logs and
-  stores no addresses, instead of `ipwho.is` and `ipinfo.io`. Nothing else is asked.
+  stores no addresses, instead of `ipwho.is` and `ipinfo.io`. Nothing else is asked. Requests to it pass
+  through Cloudflare.
+
+### Fixed
+- **Windows: the tray menu stays open when you open it from the hidden-icons area** (the ^ button). That
+  panel took the focus back just after the menu opened, so the menu closed itself (#114).
+
+### Security
+- **Windows: Start at sign-in no longer passes its task through the Temp folder.** Another program running
+  as you could have swapped the file before Windows read it with admin rights. It is written next to
+  net-merge now.
+- **Windows: the adapter settings net-merge restores after a crash are checked** before they are given to
+  `netsh`, so a changed file in the Temp folder cannot pass anything else to it.
 
 ## [0.4.4] - 2026-12-10
 
