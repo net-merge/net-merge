@@ -92,10 +92,19 @@ func ParseLimit(s string) (float64, error) {
 	if err != nil || math.IsNaN(mbitPerSec) || math.IsInf(mbitPerSec, 0) {
 		return 0, fmt.Errorf("enter a speed in Mbit/s, like 50 or 7.5 (0 for unlimited)")
 	}
-	if mbitPerSec < 0 || mbitPerSec > LimitMaxMbps {
-		return 0, fmt.Errorf("the speed must be between 0 and %.0f Mbit/s", float64(LimitMaxMbps))
+	if err := CheckLimit(mbitPerSec); err != nil {
+		return 0, err
 	}
 	return mbitPerSec, nil
+}
+
+// CheckLimit is ParseLimit's verdict on a cap that did not come from a person, e.g. a request file in
+// ctl/ that any local user can drop. 0 is no cap; anything a person could not have typed is refused.
+func CheckLimit(mbitPerSec float64) error {
+	if math.IsNaN(mbitPerSec) || math.IsInf(mbitPerSec, 0) || mbitPerSec < 0 || mbitPerSec > LimitMaxMbps {
+		return fmt.Errorf("the speed must be between 0 and %.0f Mbit/s", float64(LimitMaxMbps))
+	}
+	return nil
 }
 
 // limitChunkFor is how many bytes one wait covers at this rate.
