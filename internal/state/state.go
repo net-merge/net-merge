@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"net-merge/internal/engine"
+	"net-merge/internal/logx"
 )
 
 // The elevated process can't be signalled from a normal shell, so control goes through files in
@@ -61,8 +62,16 @@ func Write(dir string, st Status) {
 		return
 	}
 	tmp := filepath.Join(dir, "status.json.tmp")
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		os.Rename(tmp, filepath.Join(dir, "status.json"))
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		logx.Printf("warning: writing the status: %v\n", err)
+		return
+	}
+	// Readers poll status.json (`net-merge on|off` every 150 ms, the tray once a second) and Windows
+	// refuses a rename over a file someone has open. A lost write is not a missed update: Read then
+	// sees a stale Updated, reports the instance as off, and `net-merge on` says it did not take
+	// effect while the tray menu shows it paused. So wait for the reader, and say so if it still fails.
+	if err := replaceFile(tmp, filepath.Join(dir, "status.json")); err != nil {
+		logx.Printf("warning: updating the status: %v\n", err)
 	}
 }
 
