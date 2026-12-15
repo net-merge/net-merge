@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"net-merge/internal/engine"
 )
 
 // A running tray or `run` may be elevated and cannot be signalled from a normal shell, so a limit
@@ -59,6 +61,12 @@ func TakeLimit(dir string) (LimitRequest, bool) {
 	}
 	var req LimitRequest
 	if json.Unmarshal(b, &req) != nil || req.Adapter == "" {
+		return LimitRequest{}, false
+	}
+	// The cap is held to what `net-merge limit` accepts: anything else would install a cap the menu
+	// shows but the token bucket does not honour (1e308 Mbit/s is an infinite rate), and limits.json
+	// would drop the entry on the next start.
+	if engine.CheckLimit(req.Mbps) != nil {
 		return LimitRequest{}, false
 	}
 	return req, true

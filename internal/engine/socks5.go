@@ -24,6 +24,18 @@ func socksReply(c net.Conn, rep byte) {
 	c.Write([]byte{0x05, rep, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 }
 
+// socksRefuse answers rep and closes cleanly: it ends its side of the stream first, then reads whatever the client
+// still sends until it closes too. Closing with bytes unread sends a reset, and Windows then drops the reply before it
+// is read. Not only the request: a client may already have sent its first data (a TLS hello) after the CONNECT.
+func socksRefuse(c net.Conn, rep byte) {
+	socksReply(c, rep)
+	if hc, ok := c.(interface{ CloseWrite() error }); ok && hc.CloseWrite() == nil {
+		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		io.Copy(io.Discard, c) // until the client closes, at most 2 s
+	}
+	c.Close()
+}
+
 func (b *Balancer) handleSocks5(c net.Conn) {
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 
@@ -50,8 +62,7 @@ func (b *Balancer) handleSocks5(c net.Conn) {
 		return
 	}
 	if req[1] != 0x01 { // CONNECT only; UDP ASSOCIATE comes with the TUN front-end
-		socksReply(c, repCmdUnsupported)
-		c.Close()
+		socksRefuse(c, repCmdUnsupported)
 		return
 	}
 	var host string
@@ -83,8 +94,7 @@ func (b *Balancer) handleSocks5(c net.Conn) {
 		}
 		host = net.IP(a[:]).String()
 	default:
-		socksReply(c, repAtypUnsupported)
-		c.Close()
+		socksRefuse(c, repAtypUnsupported)
 		return
 	}
 	var p [2]byte
@@ -103,8 +113,7 @@ func (b *Balancer) handleSocks5(c net.Conn) {
 		if errors.As(err, &de) {
 			rep = de.rep
 		}
-		socksReply(c, rep)
-		c.Close()
+		socksRefuse(c, rep)
 		return
 	}
 	c.SetDeadline(time.Time{})

@@ -221,6 +221,39 @@ func TestUDPAssociateRefusedCleanly(t *testing.T) {
 	}
 }
 
+// A refused request is closed cleanly even when the rest of it arrives after the refusal: closing a socket with bytes
+// still unread sends a reset, and Windows then throws away the reply the client has not read yet (flaky CI failure,
+// "forcibly closed"). Here the client reads the refusal, sends the rest, and must then see an ordinary end of stream.
+// The rest can be more than the request: a client may already send its first data, such as a TLS hello.
+func TestRefusedRequestEndsWithoutReset(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go ServeSocks5(ln, NewBalancer(NewScheduler(nil)))
+	for _, extra := range []int{0, 2000} {
+		c, err := net.Dial("tcp4", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.SetDeadline(time.Now().Add(3 * time.Second))
+		c.Write([]byte{5, 1, 0})
+		io.ReadFull(c, make([]byte, 2))
+		c.Write([]byte{5, 3, 0, 1}) // UDP ASSOCIATE, IPv4; address and port follow the refusal
+		resp := make([]byte, 10)
+		if _, err := io.ReadFull(c, resp); err != nil || resp[1] != repCmdUnsupported {
+			t.Fatalf("want rep=7, got %v err=%v", resp, err)
+		}
+		c.Write(make([]byte, 6+extra))
+		time.Sleep(100 * time.Millisecond)
+		if n, err := c.Read(make([]byte, 1)); err != io.EOF {
+			t.Fatalf("%d bytes after the request: want a clean end of stream, got n=%d err=%v", extra, n, err)
+		}
+		c.Close()
+	}
+}
+
 func TestSocksRejectsNonzeroReservedByte(t *testing.T) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

@@ -15,6 +15,9 @@ func TestNewMenuItemsHaveIcons(t *testing.T) {
 			t.Errorf("iconFor(%q) = %q, want %q", c.title, got, c.want)
 		}
 	}
+	if got := iconFor("Internet Check", true); got != iconCheck {
+		t.Errorf("the Internet Check submenu got %q, an adapter's icon instead of its own", got)
+	}
 	icons := map[string]string{}
 	for _, title := range []string{
 		"Show ISP Names", "Game Mode", "Cool Down Phone",

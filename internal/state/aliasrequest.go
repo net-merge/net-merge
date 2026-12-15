@@ -37,7 +37,7 @@ func SendAlias(dir string, req AliasRequest) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return replaceFile(tmp.Name(), filepath.Join(ctl, "alias"))
+	return ReplaceFile(tmp.Name(), filepath.Join(ctl, "alias"))
 }
 
 func TakeAlias(dir string) (AliasRequest, bool) {

@@ -3,12 +3,13 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	for _, want := range []Settings{{PhoneCooling: true}, {PhoneCooling: false}} {
+	for _, want := range []Settings{{PhoneCooling: true}, {PhoneCooling: false}, {InternetCheck: "custom", CustomDNS: []string{"223.5.5.5"}}} {
 		if err := SaveSettings(dir, want); err != nil {
 			t.Fatal(err)
 		}
@@ -16,7 +17,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != want {
+		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("LoadSettings = %+v, want %+v", got, want)
 		}
 	}

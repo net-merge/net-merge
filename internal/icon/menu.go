@@ -17,6 +17,12 @@ func menuGlyph(name string) (lines [][4]float64) {
 	}
 	circle := func(cx, cy, r float64) { arc(cx, cy, r, r, 0, 360) }
 	switch name {
+	case "check": // a pulse line
+		line(3, 17, 10, 17)
+		line(10, 17, 13, 9)
+		line(13, 9, 19, 25)
+		line(19, 25, 22, 17)
+		line(22, 17, 29, 17)
 	case "speed":
 		arc(16, 20, 12, 12, 160, 380)
 		line(16, 20, 22, 13)

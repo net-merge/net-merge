@@ -79,6 +79,10 @@ func (b *bucket) take(n int) {
 // LimitMaxMbps is the largest cap accepted, in Mbit/s. It is the same ceiling limits.json accepts.
 const LimitMaxMbps = 1e6
 
+// LimitMinMbps is the smallest cap. Below it one 16 KB chunk waits for seconds, and a tiny enough
+// value overflows the wait into a negative duration, which throttles nothing.
+const LimitMinMbps = 0.1
+
 // ParseLimit reads a cap written by a person: "10", "7.5", "0", "off" or "unlimited". It returns
 // 0 for no cap. Both the tray and `net-merge limit` use it, so both accept the same spellings and
 // reject the same nonsense.
@@ -92,10 +96,19 @@ func ParseLimit(s string) (float64, error) {
 	if err != nil || math.IsNaN(mbitPerSec) || math.IsInf(mbitPerSec, 0) {
 		return 0, fmt.Errorf("enter a speed in Mbit/s, like 50 or 7.5 (0 for unlimited)")
 	}
-	if mbitPerSec < 0 || mbitPerSec > LimitMaxMbps {
-		return 0, fmt.Errorf("the speed must be between 0 and %.0f Mbit/s", float64(LimitMaxMbps))
+	if err := CheckLimit(mbitPerSec); err != nil {
+		return 0, err
 	}
 	return mbitPerSec, nil
+}
+
+// CheckLimit is ParseLimit's verdict on a cap that did not come from a person, e.g. a request file in
+// ctl/ that any local user can drop. 0 is no cap; anything a person could not have typed is refused.
+func CheckLimit(mbitPerSec float64) error {
+	if mbitPerSec == 0 || mbitPerSec >= LimitMinMbps && mbitPerSec <= LimitMaxMbps {
+		return nil // NaN fails both comparisons, so it lands below with the rest
+	}
+	return fmt.Errorf("the speed must be 0 (no limit) or between %g and %.0f Mbit/s", LimitMinMbps, float64(LimitMaxMbps))
 }
 
 // limitChunkFor is how many bytes one wait covers at this rate.

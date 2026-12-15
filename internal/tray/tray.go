@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
@@ -54,12 +55,16 @@ type trayUI struct {
 	ap autoPauser
 
 	limitClicks chan limitClick
+	rowMu       sync.Mutex // guards rowNames: the submenu click handlers read it from their own goroutines
 	rowNames    [trayRows]string
 	limitUnlim  [trayRows]*menuItem
 	limitPreset [trayRows][]*menuItem
 
 	header, toggleItem, v6Item, autoItem, signInItem *menuItem
 	coolItem, gameItem                               *menuItem
+	checkItem                                        *menuItem   // Internet Check, a submenu of checkChoices
+	checkChoice                                      []*menuItem // in checkChoices order
+	checkClicks                                      chan string
 	versionItem                                      *menuItem
 	updatesItem                                      *menuItem
 	speedItem                                        *menuItem // macOS and Windows, else nil
@@ -109,7 +114,7 @@ func (u *trayUI) setupMenu() *menuItem {
 			it := r.AddSubMenuItemCheckbox(title, limitTip(mbitPerSec), false)
 			go func() {
 				for range it.ClickedCh {
-					u.limitClicks <- limitClick{row: i, mbitPerSec: mbitPerSec}
+					u.limitClicks <- u.limitClickFor(i, mbitPerSec)
 				}
 			}()
 			return it
@@ -128,6 +133,18 @@ func (u *trayUI) setupMenu() *menuItem {
 	u.v6Item = addMenuItemCheckbox("Use All Adapters", "Ticked: apps are pushed to IPv4 so every adapter is used. Unticked: IPv6 is allowed and funnels onto the adapters that have it.", u.bal.V6Mode() == engine.V6Auto)
 	u.gameItem = addMenuItemCheckbox("Game Mode", "Detects active game or voice UDP streams and keeps new downloads off that connection.", u.sched.GameMode())
 	u.autoItem = addMenuItemCheckbox("Auto-Pause", "Pauses merging by itself when fewer than two connections have internet, and starts it again when a second one works. Pausing or starting by hand always wins.", u.ap.enabled)
+	u.checkItem = addMenuItem("Internet Check", "How net-merge tells that a connection reaches the internet. Pick another if a connection shows no internet while websites work on it.")
+	u.checkClicks = make(chan string, 1)
+	for _, ch := range checkChoices {
+		it := u.checkItem.AddSubMenuItemCheckbox(ch.title, ch.tip, false)
+		u.checkChoice = append(u.checkChoice, it)
+		go func() {
+			for range it.ClickedCh {
+				u.checkClicks <- ch.mode
+			}
+		}()
+	}
+	u.showCheck(settings)
 	u.coolItem = addMenuItemCheckbox("Cool Down Phone", coolTip(u.sched.CoolRate()), u.sched.PhoneCooling())
 	u.signInItem = addMenuItemCheckbox("Start at Sign-In", "Starts net-merge when you sign in, with no password or admin prompt.", platform.AutostartEnabled())
 	u.checkUpdates.Store(!settings.NoUpdateCheck)
@@ -144,7 +161,7 @@ func (u *trayUI) setupMenu() *menuItem {
 	quit := addMenuItem("Quit", "Turns system-wide mode off and exits")
 	for it, name := range map[*menuItem]string{
 		u.header: "speed", u.ispItem: "isp", u.v6Item: "globe", u.gameItem: "game",
-		u.autoItem: "link", u.coolItem: "cool", u.signInItem: "person", u.updatesItem: "sync", u.toggleItem: "play",
+		u.autoItem: "link", u.checkItem: "check", u.coolItem: "cool", u.signInItem: "person", u.updatesItem: "sync", u.toggleItem: "play",
 		u.versionItem: "info", quit: "power",
 	} {
 		setSymbol(it, name)
@@ -265,12 +282,10 @@ func (u *trayUI) onReady() {
 				if err := platform.OpenURL(u.versionURL()); err != nil {
 					logx.Printf("error: opening the release page: %v\n", err)
 				}
+			case mode := <-u.checkClicks:
+				u.setCheck(state.CheckRequest{Mode: mode})
 			case c := <-u.limitClicks:
-				if c.name != "" {
-					u.applyLimit(c.name, c.mbitPerSec)
-				} else {
-					u.applyLimit(u.rowNames[c.row], c.mbitPerSec)
-				}
+				u.applyLimit(c.name, c.mbitPerSec)
 			case <-quit.ClickedCh:
 				systray.Quit()
 				return
@@ -281,6 +296,9 @@ func (u *trayUI) onReady() {
 					} else if p, err := state.LoadTrayPreferences(u.stateDir); err == nil {
 						u.applyPrefs(p)
 					}
+				}
+				if req, ok := state.TakeCheck(u.stateDir); ok { // `net-merge internet-check ...`
+					u.setCheck(req)
 				}
 				if req, ok := state.TakeLimit(u.stateDir); ok { // `net-merge limit ...` from a terminal
 					u.applyLimit(req.Adapter, req.Mbps)
@@ -410,13 +428,13 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 			if u.lastRows[i] != "" {
 				r.Hide()
 				u.lastRows[i] = ""
-				u.rowNames[i] = ""
+				u.setRowName(i, "")
 				u.lastKinds[i] = ""
 			}
 			continue
 		}
 		s := live[i]
-		u.rowNames[i] = s.Name
+		u.setRowName(i, s.Name)
 		isp := u.providers.Get(s.Name)
 		txt := menuText(adapterRow(s, on, u.prefs.Aliases[s.Name], isp))
 		if txt != u.lastRows[i] {
@@ -638,6 +656,48 @@ func shorten(s string, n int) string {
 }
 
 // saveSetting changes one saved tray choice and leaves the others as they are.
+// checkChoices are the Internet Check submenu (#128, #130).
+var checkChoices = []struct{ mode, title, tip string }{
+	{engine.CheckDefault, "Cloudflare + Google", "Connects to 1.1.1.1 and 8.8.8.8 through each connection."},
+	{engine.CheckMicrosoftApple, "Microsoft + Apple", "For networks that block public DNS addresses like 1.1.1.1."},
+	{engine.CheckAliDNS, "AliDNS (China)", "Connects to 223.5.5.5 and 223.6.6.6, which work in mainland China."},
+	{engine.CheckNetworkDNS, "Network's Own DNS", "Asks the DNS server each connection got from its router, ISP or phone."},
+	{engine.CheckCustomDNS, "Custom DNS", "Asks DNS servers you pick: net-merge internet-check 223.5.5.5 119.29.29.29"},
+}
+
+// setCheck switches the internet check, from the menu (no servers: the saved ones) or a terminal.
+func (u *trayUI) setCheck(req state.CheckRequest) {
+	s, _ := state.LoadSettings(u.stateDir) // a broken file is replaced
+	s.ApplyCheck(req)
+	c, err := s.Check()
+	if err != nil { // Custom DNS ticked before any server was given
+		u.lastErr = "Custom DNS: run net-merge internet-check followed by your DNS servers"
+	} else if err = state.SaveSettings(u.stateDir, s); err != nil {
+		u.lastErr = "internet check: " + err.Error()
+		logx.Printf("error: %s\n", u.lastErr)
+	} else {
+		u.lastErr = ""
+		u.sched.SetInternetCheck(c)
+	}
+	s, _ = state.LoadSettings(u.stateDir)
+	u.showCheck(s)
+}
+
+// showCheck ticks the check in use and names the custom servers.
+func (u *trayUI) showCheck(s state.Settings) {
+	mode := u.sched.InternetCheck().Mode
+	for i, ch := range checkChoices {
+		if ch.mode == mode {
+			u.checkChoice[i].Check()
+		} else {
+			u.checkChoice[i].Uncheck()
+		}
+		if ch.mode == engine.CheckCustomDNS && len(s.CustomDNS) > 0 {
+			u.checkChoice[i].SetTitle("Custom DNS (" + strings.Join(s.CustomDNS, ", ") + ")")
+		}
+	}
+}
+
 func (u *trayUI) saveSetting(set func(*state.Settings)) error {
 	s, _ := state.LoadSettings(u.stateDir) // a broken file is replaced
 	set(&s)
@@ -655,9 +715,30 @@ func coolTip(mbitPerSec float64) string {
 var limitPresets = []float64{1, 2, 5, 10, 20, 50, 100}
 
 type limitClick struct {
-	row        int
-	name       string // set by `net-merge limit`, which knows the adapter by name, not row
+	name       string // the adapter the row showed when the item was clicked
 	mbitPerSec float64
+}
+
+// setRowName records the adapter row i shows.
+func (u *trayUI) setRowName(i int, name string) {
+	u.rowMu.Lock()
+	u.rowNames[i] = name
+	u.rowMu.Unlock()
+}
+
+// rowName is the adapter row i shows right now.
+func (u *trayUI) rowName(i int) string {
+	u.rowMu.Lock()
+	defer u.rowMu.Unlock()
+	return u.rowNames[i]
+}
+
+// limitClickFor is what a click on row i's submenu carries: the adapter the row shows at that moment,
+// not a row number. Rows are filled from the adapters that are present, in order, and rewritten on
+// every refresh, so an adapter unplugged while the menu is open puts another one in the same row and
+// a row number would cap that one instead.
+func (u *trayUI) limitClickFor(i int, mbitPerSec float64) limitClick {
+	return limitClick{name: u.rowName(i), mbitPerSec: mbitPerSec}
 }
 
 func limitLabel(mbitPerSec float64) string {
@@ -708,8 +789,8 @@ func (u *trayUI) applyLimit(name string, mbitPerSec float64) {
 		u.lastErr = "speed limit: " + err.Error()
 		logx.Printf("error: %v\n", err)
 	}
-	for i, n := range u.rowNames {
-		if n == name {
+	for i := range u.rowNames {
+		if u.rowName(i) == name {
 			u.showLimit(i, mbitPerSec)
 		}
 	}

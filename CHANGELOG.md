@@ -3,6 +3,34 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [0.4.6] - 2026-12-15
+
+### Added
+- **Internet Check, for networks that block `1.1.1.1` and `8.8.8.8`** (#128, #130). There, working
+  connections showed "no internet" and got no traffic. The tray's new *Internet Check* menu can check with
+  Microsoft and Apple addresses, AliDNS (works in mainland China), each connection's own DNS server from
+  its router, ISP or phone, or DNS servers you choose with `net-merge internet-check 223.5.5.5`.
+
+### Fixed
+- **SOCKS5 refusals arrive on Windows.** When the proxy refused a request (an unsupported command such as
+  UDP ASSOCIATE, an unknown address type, or a destination it could not reach), it closed the connection with
+  part of the request still unread. That sends a reset, and Windows then dropped the refusal before the client
+  read it, so the client saw "connection forcibly closed" instead of the reason. The proxy now ends its side
+  first and reads what the client still sends, including data sent right after the request, before closing.
+- **A speed limit picked from the menu lands on the adapter you clicked.** If an adapter was unplugged
+  while the menu was open, the rows moved up and the limit could go to the adapter below it (#126).
+- **Windows: `net-merge on` and `off` no longer report "did not take effect" by mistake.** The status
+  file could not be replaced while something was reading it, and that update was lost (#127).
+- A data race in Game Mode's UDP tracking, found by the race detector (#124).
+
+### Security
+- **Windows: the crash note for weak host settings can no longer be pointed at another file.** It lives in
+  the Temp folder and is written with admin rights, so a program running as you could have planted a link
+  there and had net-merge overwrite the file it points to (#123).
+- **A speed limit request from another local user is held to the same range as `net-merge limit`.** A
+  crafted request could set a limit the menu showed but that did nothing, or that vanished on restart (#125).
+  The smallest limit is now 0.1 Mbit/s: a tinier one stalled the adapter for hours or did nothing at all.
+
 ## [0.4.5] - 2026-12-10
 
 ### Changed

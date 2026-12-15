@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"net-merge/internal/engine"
 )
 
 const settingsVersion = 1
@@ -24,6 +26,21 @@ type Settings struct {
 	// PlainMenu makes a click on the Windows tray icon open the plain native menu instead of the drawn
 	// one, for remote desktop and streaming tools that close the drawn menu as soon as it opens (#114).
 	PlainMenu bool `json:"plain_menu"`
+	// InternetCheck is what tells whether an adapter reaches the internet (engine.ParseInternetCheck):
+	// "" (Cloudflare and Google), "microsoft-apple", "alidns", "network" (each adapter's own DNS
+	// servers) or "custom" (CustomDNS). For networks that block the usual addresses (#128, #130).
+	InternetCheck string `json:"internet_check,omitempty"`
+	// CustomDNS are the DNS servers of InternetCheck "custom", kept when another check is picked.
+	CustomDNS []string `json:"custom_dns,omitempty"`
+}
+
+// Check is the internet check these settings ask for, or the default one if they make no sense.
+func (s Settings) Check() (engine.InternetCheck, error) {
+	c, err := engine.ParseInternetCheck(s.InternetCheck, s.CustomDNS)
+	if err != nil {
+		return engine.InternetCheck{}, fmt.Errorf("internet_check in settings.json: %w", err)
+	}
+	return c, nil
 }
 
 type settingsFile struct {
@@ -66,5 +83,5 @@ func SaveSettings(dir string, s Settings) error {
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	return replaceFile(tmp, SettingsPath(dir))
+	return ReplaceFile(tmp, SettingsPath(dir))
 }
