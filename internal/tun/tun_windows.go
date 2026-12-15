@@ -222,7 +222,32 @@ func syncStrongHost(stop chan struct{}) {
 		logx.Printf("note: turned off weak host send and forwarding on adapter %s (%s) while merging; "+
 			"Windows ignores pinned connections there. Sharing its connection (Mobile Hotspot) pauses until net-merge is off.\n", f[1], f[0])
 	}
-	os.WriteFile(strongHostFile, []byte(strings.Join(strongHost.restore, "\n")), 0o600)
+	writeStrongHostFile([]byte(strings.Join(strongHost.restore, "\n")))
+}
+
+// writeStrongHostFile notes what to put back after a crash. The file sits in the Temp folder, where a
+// program running as this user without admin rights can write, and this process runs elevated: writing
+// through a name such a program planted there (a symbolic link to a file of its choosing) would make
+// net-merge overwrite that file. So the content goes into a new file of our own, and is renamed into
+// place: a rename replaces the name, it never writes through a link.
+func writeStrongHostFile(b []byte) {
+	f, err := os.CreateTemp(filepath.Dir(strongHostFile), "net-merge-weakhost-*.tmp")
+	if err == nil {
+		tmp := f.Name()
+		_, err = f.Write(b)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			err = os.Rename(tmp, strongHostFile)
+		}
+		if err != nil {
+			os.Remove(tmp)
+		}
+	}
+	if err != nil {
+		logx.Printf("warning: could not note the weak host settings to put back: %v\n", err)
+	}
 }
 
 func stopStrongHost() {
