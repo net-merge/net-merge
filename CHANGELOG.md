@@ -3,7 +3,7 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
-## [Unreleased]
+## [0.4.6] - 2026-12-15
 
 ### Added
 - **Internet Check, for networks that block `1.1.1.1` and `8.8.8.8`** (#128, #130). There, working
