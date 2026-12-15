@@ -5,6 +5,12 @@ entry here before pushing a version tag.
 
 ## [Unreleased]
 
+### Added
+- **Internet Check, for networks that block `1.1.1.1` and `8.8.8.8`** (#128, #130). There, working
+  connections showed "no internet" and got no traffic. The tray's new *Internet Check* menu can check with
+  Microsoft and Apple addresses, AliDNS (works in mainland China), each connection's own DNS server from
+  its router, ISP or phone, or DNS servers you choose with `net-merge internet-check 223.5.5.5`.
+
 ### Fixed
 - **SOCKS5 refusals arrive on Windows.** When the proxy refused a request (an unsupported command such as
   UDP ASSOCIATE, an unknown address type, or a destination it could not reach), it closed the connection with

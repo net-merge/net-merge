@@ -32,6 +32,8 @@ const usage = `net-merge: use all your network adapters at once.
   net-merge limit      list the saved speed limits
   net-merge alias <adapter> [name]   set a display name (omit name to remove it)
   net-merge isp-names on|off   show each connection's provider in the tray (on by default)
+  net-merge internet-check <check|DNS servers>   how a connection is tested for internet, for networks
+                       that block 1.1.1.1 and 8.8.8.8 (run it alone for the choices)
   net-merge socks      plain SOCKS5 proxy on 127.0.0.1:1080 (no admin, per-app)
   net-merge list       show detected adapters
   net-merge autostart on|off|status   start the tray at sign-in (Windows: no UAC prompt)
@@ -193,6 +195,11 @@ func (c *common) boot(mode func() string) (*engine.Scheduler, *engine.Balancer, 
 	sched.SetPhoneCooling(c.cooling.or(settings.PhoneCooling))
 	sched.SetCoolRate(c.cool)
 	sched.SetGameMode(settings.GameMode)
+	if check, err := settings.Check(); err != nil {
+		logx.Printf("warning: %v (using Cloudflare and Google)\n", err)
+	} else {
+		sched.SetInternetCheck(check)
+	}
 	if limits, err := state.LoadLimits(c.stateDir); err != nil {
 		logx.Printf("warning: %v (ignored)\n", err) // a bad limits file must not stop merging
 	} else {
@@ -339,6 +346,8 @@ func main() {
 		cmdStatus(args)
 	case "limit":
 		cmdLimit(args)
+	case "internet-check":
+		cmdInternetCheck(args)
 	case "alias":
 		cmdAlias(args)
 	case "isp-names":
@@ -472,6 +481,11 @@ func cmdRun(args []string) {
 			if req, ok := state.TakeAlias(c.stateDir); ok {
 				if err := state.SetAlias(c.stateDir, req.Adapter, req.Alias); err != nil {
 					logx.Printf("warning: saving alias: %v\n", err)
+				}
+			}
+			if req, ok := state.TakeCheck(c.stateDir); ok {
+				if err := setCheck(c.stateDir, sched, req); err != nil {
+					logx.Printf("warning: internet check: %v\n", err)
 				}
 			}
 			if req, ok := state.TakeLimit(c.stateDir); ok {

@@ -26,6 +26,7 @@ const (
 	iconGame     = string(rune(0xE7FC)) // a game controller
 	iconCool     = string(rune(0xE9CA)) // a thermometer
 	iconProvider = string(rune(0xE825)) // a building with columns: the company that provides the connection
+	iconCheck    = string(rune(0xE9D9)) // a pulse line: the internet check
 )
 
 // leftToRight is U+200E, the invisible mark that the tray puts after an adapter's name so its numbers
@@ -40,6 +41,9 @@ func iconFor(title string, hasSub bool) string { return iconForItem(title, hasSu
 // iconForItem is iconFor for an item that may also know its kind (see Item.SetAdapterKind). An adapter
 // whose kind is known gets that kind's icon; one whose kind is not is guessed from its name.
 func iconForItem(title string, hasSub bool, kind string) string {
+	if title == "Internet Check" { // the one submenu that is not an adapter
+		return iconCheck
+	}
 	if hasSub { // an adapter, as "Wi-Fi  ↓79 ↑7.0 Mbps  (31 flows via net-merge)"
 		switch kind {
 		case "wifi":
