@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
@@ -54,6 +55,7 @@ type trayUI struct {
 	ap autoPauser
 
 	limitClicks chan limitClick
+	rowMu       sync.Mutex // guards rowNames: the submenu click handlers read it from their own goroutines
 	rowNames    [trayRows]string
 	limitUnlim  [trayRows]*menuItem
 	limitPreset [trayRows][]*menuItem
@@ -109,7 +111,7 @@ func (u *trayUI) setupMenu() *menuItem {
 			it := r.AddSubMenuItemCheckbox(title, limitTip(mbitPerSec), false)
 			go func() {
 				for range it.ClickedCh {
-					u.limitClicks <- limitClick{row: i, mbitPerSec: mbitPerSec}
+					u.limitClicks <- u.limitClickFor(i, mbitPerSec)
 				}
 			}()
 			return it
@@ -266,11 +268,7 @@ func (u *trayUI) onReady() {
 					logx.Printf("error: opening the release page: %v\n", err)
 				}
 			case c := <-u.limitClicks:
-				if c.name != "" {
-					u.applyLimit(c.name, c.mbitPerSec)
-				} else {
-					u.applyLimit(u.rowNames[c.row], c.mbitPerSec)
-				}
+				u.applyLimit(c.name, c.mbitPerSec)
 			case <-quit.ClickedCh:
 				systray.Quit()
 				return
@@ -410,13 +408,13 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 			if u.lastRows[i] != "" {
 				r.Hide()
 				u.lastRows[i] = ""
-				u.rowNames[i] = ""
+				u.setRowName(i, "")
 				u.lastKinds[i] = ""
 			}
 			continue
 		}
 		s := live[i]
-		u.rowNames[i] = s.Name
+		u.setRowName(i, s.Name)
 		isp := u.providers.Get(s.Name)
 		txt := menuText(adapterRow(s, on, u.prefs.Aliases[s.Name], isp))
 		if txt != u.lastRows[i] {
@@ -655,9 +653,30 @@ func coolTip(mbitPerSec float64) string {
 var limitPresets = []float64{1, 2, 5, 10, 20, 50, 100}
 
 type limitClick struct {
-	row        int
-	name       string // set by `net-merge limit`, which knows the adapter by name, not row
+	name       string // the adapter the row showed when the item was clicked
 	mbitPerSec float64
+}
+
+// setRowName records the adapter row i shows.
+func (u *trayUI) setRowName(i int, name string) {
+	u.rowMu.Lock()
+	u.rowNames[i] = name
+	u.rowMu.Unlock()
+}
+
+// rowName is the adapter row i shows right now.
+func (u *trayUI) rowName(i int) string {
+	u.rowMu.Lock()
+	defer u.rowMu.Unlock()
+	return u.rowNames[i]
+}
+
+// limitClickFor is what a click on row i's submenu carries: the adapter the row shows at that moment,
+// not a row number. Rows are filled from the adapters that are present, in order, and rewritten on
+// every refresh, so an adapter unplugged while the menu is open puts another one in the same row and
+// a row number would cap that one instead.
+func (u *trayUI) limitClickFor(i int, mbitPerSec float64) limitClick {
+	return limitClick{name: u.rowName(i), mbitPerSec: mbitPerSec}
 }
 
 func limitLabel(mbitPerSec float64) string {
@@ -708,8 +727,8 @@ func (u *trayUI) applyLimit(name string, mbitPerSec float64) {
 		u.lastErr = "speed limit: " + err.Error()
 		logx.Printf("error: %v\n", err)
 	}
-	for i, n := range u.rowNames {
-		if n == name {
+	for i := range u.rowNames {
+		if u.rowName(i) == name {
 			u.showLimit(i, mbitPerSec)
 		}
 	}
