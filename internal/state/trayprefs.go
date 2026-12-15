@@ -82,7 +82,7 @@ func SaveTrayPreferences(dir string, p TrayPreferences) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return replaceFile(tmp.Name(), TrayPreferencesPath(dir))
+	return ReplaceFile(tmp.Name(), TrayPreferencesPath(dir))
 }
 
 func ValidateAlias(name, alias string) error {
@@ -128,7 +128,7 @@ func UpdateTrayPreferences(dir string, change func(*TrayPreferences)) (TrayPrefe
 	p, err := LoadTrayPreferences(dir)
 	if errors.Is(err, ErrDamagedPreferences) {
 		path := TrayPreferencesPath(dir)
-		err = replaceFile(path, path+".broken")
+		err = ReplaceFile(path, path+".broken")
 	}
 	if err != nil {
 		return p, err

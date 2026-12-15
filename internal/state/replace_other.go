@@ -4,5 +4,5 @@ package state
 
 import "os"
 
-// replaceFile renames tmp over dst.
-func replaceFile(tmp, dst string) error { return os.Rename(tmp, dst) }
+// ReplaceFile renames tmp over dst.
+func ReplaceFile(tmp, dst string) error { return os.Rename(tmp, dst) }

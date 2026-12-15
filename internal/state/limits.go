@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"net-merge/internal/engine"
 )
 
 const limitsVersion = 1
@@ -49,7 +51,7 @@ func LoadLimits(dir string) (map[string]float64, error) {
 	}
 	limits := make(map[string]float64, len(f.Limits))
 	for name, mbitPerSec := range f.Limits {
-		if name != "" && mbitPerSec > 0 && mbitPerSec <= 1e6 {
+		if name != "" && mbitPerSec != 0 && engine.CheckLimit(mbitPerSec) == nil {
 			limits[name] = mbitPerSec
 		}
 	}
@@ -69,5 +71,5 @@ func SaveLimits(dir string, limits map[string]float64) error {
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	return replaceFile(tmp, LimitsPath(dir))
+	return ReplaceFile(tmp, LimitsPath(dir))
 }

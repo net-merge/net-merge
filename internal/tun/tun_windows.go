@@ -19,6 +19,7 @@ import (
 
 	"net-merge/internal/logx"
 	"net-merge/internal/nics"
+	"net-merge/internal/state"
 )
 
 // Both callers already run elevated and have checked wintun.dll (platform.CheckDriver), so a failure
@@ -239,7 +240,7 @@ func writeStrongHostFile(b []byte) {
 			err = cerr
 		}
 		if err == nil {
-			err = os.Rename(tmp, strongHostFile)
+			err = state.ReplaceFile(tmp, strongHostFile) // waits for a scanner that has the note open
 		}
 		if err != nil {
 			os.Remove(tmp)

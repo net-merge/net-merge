@@ -8,7 +8,7 @@ import "testing"
 // menu still shows a number) and limits.json drops the entry on the next start.
 func TestTakeLimitRefusesAnOutOfRangeSpeed(t *testing.T) {
 	dir := t.TempDir()
-	for _, mbps := range []float64{-5, 1e7, 1e308} {
+	for _, mbps := range []float64{-5, 1e7, 1e308, 1e-6, 1e-300} {
 		if err := SendLimit(dir, LimitRequest{Adapter: "Wi-Fi", Mbps: mbps}); err != nil {
 			t.Fatal(err)
 		}

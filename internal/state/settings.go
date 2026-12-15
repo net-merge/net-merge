@@ -66,5 +66,5 @@ func SaveSettings(dir string, s Settings) error {
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	return replaceFile(tmp, SettingsPath(dir))
+	return ReplaceFile(tmp, SettingsPath(dir))
 }

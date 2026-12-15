@@ -10,7 +10,7 @@ entry here before pushing a version tag.
   UDP ASSOCIATE, an unknown address type, or a destination it could not reach), it closed the connection with
   part of the request still unread. That sends a reset, and Windows then dropped the refusal before the client
   read it, so the client saw "connection forcibly closed" instead of the reason. The proxy now ends its side
-  first and reads the rest of the request before closing.
+  first and reads what the client still sends, including data sent right after the request, before closing.
 - **A speed limit picked from the menu lands on the adapter you clicked.** If an adapter was unplugged
   while the menu was open, the rows moved up and the limit could go to the adapter below it (#126).
 - **Windows: `net-merge on` and `off` no longer report "did not take effect" by mistake.** The status
@@ -23,6 +23,7 @@ entry here before pushing a version tag.
   there and had net-merge overwrite the file it points to (#123).
 - **A speed limit request from another local user is held to the same range as `net-merge limit`.** A
   crafted request could set a limit the menu showed but that did nothing, or that vanished on restart (#125).
+  The smallest limit is now 0.1 Mbit/s: a tinier one stalled the adapter for hours or did nothing at all.
 
 ## [0.4.5] - 2026-12-10
 
