@@ -615,7 +615,7 @@ func TestGameModeActivityWindowAndIgnoredPorts(t *testing.T) {
 // A torrent client's DHT also sends small packets steadily, but to far more peers than a game.
 func TestManyPeersIsNotAGame(t *testing.T) {
 	now := time.Now()
-	u := &udpFlowActivity{}
+	u := &udpFlowActivity{app: &appPeers{}} // what trackUDP hands a socket
 	for i := range 300 {
 		now = now.Add(100 * time.Millisecond)
 		u.record(120, &net.UDPAddr{IP: net.IPv4(10, 1, byte(i>>8), byte(i)), Port: 6881}, now)

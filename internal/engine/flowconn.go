@@ -75,7 +75,10 @@ type udpFlowActivity struct {
 	started, lastActive       time.Time
 	packets, smallPkts, bytes int64
 
-	app     *appPeers // shared by every socket of the same application port
+	// app is shared by every socket of the same application port. trackUDP sets it before the socket
+	// exists and nothing writes it afterwards, so it is read without a lock: it used to be written here
+	// under mu while untrackUDP read it under the scheduler's.
+	app     *appPeers
 	appPort uint16
 }
 
@@ -130,10 +133,7 @@ func (u *udpFlowActivity) record(n int, addr net.Addr, now time.Time) {
 		u.smallPkts = 0
 		u.bytes = 0
 	}
-	if ua, ok := addr.(*net.UDPAddr); ok {
-		if u.app == nil {
-			u.app = &appPeers{}
-		}
+	if ua, ok := addr.(*net.UDPAddr); ok && u.app != nil {
 		u.app.add(ua.AddrPort(), now)
 	}
 	if now.After(u.lastActive) {
