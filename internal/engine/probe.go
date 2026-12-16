@@ -80,9 +80,9 @@ func ParseInternetCheck(mode string, dns []string) (InternetCheck, error) {
 
 // SetInternetCheck switches the check and runs it again on every adapter right away.
 func (s *Scheduler) SetInternetCheck(c InternetCheck) {
-	s.check.Store(&c)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.check.Store(&c)
 	for _, sl := range s.slots {
 		sl.lastProbe = [2]time.Time{}
 	}

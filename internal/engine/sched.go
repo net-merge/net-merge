@@ -644,6 +644,11 @@ func (s *Scheduler) ReleaseFor(sl *Slot, f Family) {
 func (s *Scheduler) SetState(sl *Slot, f Family, up bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// probeDue stamps lastProbe before starting a probe and won't start another while
+	// it's in flight. A reset in between means the address or the check has changed.
+	if sl.probing[f].Load() && sl.lastProbe[f].IsZero() {
+		return
+	}
 	switch {
 	case up:
 		sl.state[f] = stateUp

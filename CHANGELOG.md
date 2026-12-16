@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- After you change Internet Check or an adapter gets a new address, a late result from the old
+  check can no longer mark the connection up or down.
+
 ## [0.4.6] - 2026-12-15
 
 ### Added
