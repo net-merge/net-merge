@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- When you change or remove an adapter's speed limit, transfers waiting for the old limit now
+  pick up the change right away.
+
 ## [0.4.6] - 2026-12-15
 
 ### Added

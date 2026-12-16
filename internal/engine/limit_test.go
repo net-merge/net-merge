@@ -3,8 +3,10 @@ package engine
 import (
 	"io"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"net-merge/internal/nics"
@@ -45,15 +47,58 @@ func TestParseLimit(t *testing.T) {
 func TestBucketPacesAfterTheBurst(t *testing.T) {
 	b := newBucket(100_000) // 100 KB/s, below the minimum burst
 	start := time.Now()
-	b.take(limitBurstMin) // a quiet bucket starts full, so the first chunk is free
+	b.take(limitBurstMin, nil) // a quiet bucket starts full, so the first chunk is free
 	if d := time.Since(start); d > 50*time.Millisecond {
 		t.Fatalf("the initial burst waited %s", d)
 	}
 	start = time.Now()
-	b.take(limitChunkMin)
+	b.take(limitChunkMin, nil)
 	if d := time.Since(start); d < 100*time.Millisecond {
 		t.Fatalf("16 KB at 100 KB/s took %s, want about 164 ms", d)
 	}
+}
+
+func TestClearingLimitWakesQueuedFlows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sl := &Slot{}
+		sl.setLimit(LimitMinMbps)
+		var flows sync.WaitGroup
+		for _, down := range []bool{true, false} {
+			sl.throttle(down, limitBurstMin)
+			for range 2 {
+				flows.Go(func() {
+					sl.throttle(down, limitChunkMin)
+				})
+			}
+		}
+		synctest.Wait()
+		start := time.Now()
+		sl.setLimit(0)
+		flows.Wait()
+		if d := time.Since(start); d != 0 {
+			t.Fatalf("flows still waited %s after the cap was removed", d)
+		}
+	})
+}
+
+func TestQueuedFlowUsesReplacementLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sl := &Slot{}
+		sl.setLimit(LimitMinMbps)
+		sl.throttle(true, limitBurstMin)
+		done := make(chan struct{})
+		go func() {
+			sl.throttle(true, 2*limitChunkMin)
+			close(done)
+		}()
+		synctest.Wait()
+		start := time.Now()
+		sl.setLimit(1) // one free chunk, then 125000 bytes/s
+		<-done
+		if got, want := time.Since(start), limitChunkMin*time.Second/125000; got != want {
+			t.Fatalf("waited %s after changing the cap, want %s", got, want)
+		}
+	})
 }
 
 func TestThrottleWithoutLimitIsFree(t *testing.T) {
