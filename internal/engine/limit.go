@@ -39,6 +39,7 @@ type limitPair struct {
 	in, out    *bucket
 	mbitPerSec float64
 	chunk      int
+	changed    chan struct{} // closed when this cap is replaced or cleared
 }
 
 type bucket struct {
@@ -56,7 +57,8 @@ func newBucket(bytesPerSec float64) *bucket {
 
 // take reserves n bytes and sleeps until they may pass. The reservation happens under the lock,
 // so concurrent flows queue fairly instead of all waking at once; the sleep itself is outside it.
-func (b *bucket) take(n int) {
+// If the cap changes while waiting, return false so the caller can reserve against the new one.
+func (b *bucket) take(n int, changed <-chan struct{}) bool {
 	b.mu.Lock()
 	now := time.Now()
 	b.tokens = math.Min(b.burst, b.tokens+now.Sub(b.last).Seconds()*b.rate)
@@ -72,8 +74,15 @@ func (b *bucket) take(n int) {
 	}
 	b.mu.Unlock()
 	if wait > 0 {
-		time.Sleep(wait)
+		timer := time.NewTimer(wait)
+		select {
+		case <-changed:
+			timer.Stop()
+			return false
+		case <-timer.C:
+		}
 	}
+	return true
 }
 
 // LimitMaxMbps is the largest cap accepted, in Mbit/s. It is the same ceiling limits.json accepts.
@@ -126,17 +135,20 @@ func limitChunkFor(bytesPerSec float64) int {
 
 // setLimit installs the adapter's cap in Mbit/s, or clears it with 0.
 func (sl *Slot) setLimit(mbitPerSec float64) {
-	if mbitPerSec <= 0 {
-		sl.limit.Store(nil)
-		return
+	var next *limitPair
+	if mbitPerSec > 0 {
+		rate := mbitPerSec * bytesPerMbit // Mbit/s to bytes/s
+		next = &limitPair{
+			in:         newBucket(rate),
+			out:        newBucket(rate),
+			mbitPerSec: mbitPerSec,
+			chunk:      limitChunkFor(rate),
+			changed:    make(chan struct{}),
+		}
 	}
-	rate := mbitPerSec * bytesPerMbit // Mbit/s to bytes/s
-	sl.limit.Store(&limitPair{
-		in:         newBucket(rate),
-		out:        newBucket(rate),
-		mbitPerSec: mbitPerSec,
-		chunk:      limitChunkFor(rate),
-	})
+	if old := sl.limit.Swap(next); old != nil {
+		close(old.changed)
+	}
 }
 
 func (sl *Slot) limitMbps() float64 {
@@ -148,18 +160,19 @@ func (sl *Slot) limitMbps() float64 {
 
 // throttle paces n bytes in one direction (down = from the internet) on this adapter.
 func (sl *Slot) throttle(down bool, n int) {
-	p := sl.limit.Load()
-	if p == nil || n <= 0 {
-		return
-	}
-	b := p.out
-	if down {
-		b = p.in
-	}
 	for n > 0 {
+		p := sl.limit.Load()
+		if p == nil {
+			return
+		}
+		b := p.out
+		if down {
+			b = p.in
+		}
 		k := min(n, p.chunk)
-		b.take(k)
-		n -= k
+		if b.take(k, p.changed) {
+			n -= k
+		}
 	}
 }
 
