@@ -2,8 +2,10 @@ package tray
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"net-merge/internal/i18n"
 	"net-merge/internal/logx"
 	"net-merge/internal/update"
 )
@@ -59,10 +61,24 @@ func (u *trayUI) setUpdateCheck(on bool) {
 		return
 	}
 	u.updateShown.Store(false)
+	u.refreshVersionText()
+}
+
+// refreshVersionText redraws the version line in the current language, keeping the update state.
+func (u *trayUI) refreshVersionText() {
+	if u.updateShown.Load() {
+		u.versionItem.SetTitle(updateLabel(u.version))
+		u.versionItem.SetTooltip(fmt.Sprintf(i18n.S().UpdateOutTipFormat, versionLabel(u.latestRelease)))
+		setSymbol(u.versionItem, "download")
+		return
+	}
 	u.versionItem.SetTitle(versionLabel(u.version))
-	u.versionItem.SetTooltip(versionTip)
+	u.versionItem.SetTooltip(versionTipText())
 	setSymbol(u.versionItem, "info")
 }
+
+// versionTipText is the version row's tooltip, in the current language.
+func versionTipText() string { return i18n.S().VersionTip }
 
 // latestRelease asks GitHub with a deadline: the tray must never wait on the network.
 func latestRelease() (string, error) {
@@ -71,15 +87,12 @@ func latestRelease() (string, error) {
 	return update.Latest(ctx)
 }
 
-const versionTip = "The version of net-merge that is running (the same as net-merge version). Click to open the release page on GitHub."
-
 // showUpdate keeps the version on the line, so a bug report still has it.
 func (u *trayUI) showUpdate(latest string) {
 	logx.Printf("update check: %s is available\n", latest)
+	u.latestRelease = latest
 	u.updateShown.Store(true)
-	u.versionItem.SetTitle(updateLabel(u.version))
-	u.versionItem.SetTooltip(versionLabel(latest) + " is out. Click to see what changed and update.")
-	setSymbol(u.versionItem, "download")
+	u.refreshVersionText()
 }
 
 // versionURL is where a click on the version line goes.
