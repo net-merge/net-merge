@@ -646,7 +646,7 @@ net-merge is free. If it saves you time, you can [support it on Ko-fi](https://k
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/).
 
-Signing is being set up: releases up to v0.4.6 are not signed.
+Signing is being set up: releases up to v0.4.7 are not signed.
 
 - Committers and reviewers: [@rohit267](https://github.com/rohit267)
 - Approvers: [@rohit267](https://github.com/rohit267)
@@ -663,7 +663,8 @@ connects to:
   DNS server, or the ones you chose, for a random name under `check.net-merge.org`. That name reaches
   net-merge.org's DNS at Cloudflare from your DNS server, not from you.
 - `api.github.com`: the tray reads the newest release number, at start and every 6 hours, unless you
-  untick *Check For Updates*.
+  untick *Check For Updates* (or *Check for updates* in the Windows installer, or run
+  `net-merge update-check off`).
 - `isp-api.net-merge.org`: the tray asks who provides each connection, to show the provider's name
   beside it. This is net-merge's own lookup ([source](https://github.com/net-merge/isp-api)), reached
   through Cloudflare; it sees that connection's public IP address, looks it up in memory and keeps no logs. Versions 0.4.0 to 0.4.4

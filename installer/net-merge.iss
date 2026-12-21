@@ -42,6 +42,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "ispnames"; Description: "Show ISP names (asks isp-api.net-merge.org who provides each connection)"; GroupDescription: "Privacy:"
+Name: "updatecheck"; Description: "Check for updates (asks api.github.com for the newest version number)"; GroupDescription: "Privacy:"
 Name: "autostart"; Description: "Start net-merge when I sign in (no UAC prompt)"; GroupDescription: "Startup:"; Flags: unchecked
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
@@ -60,7 +61,7 @@ Name: "{autoprograms}\net-merge"; Filename: "{app}\net-merge-tray.exe"; IconFile
 Name: "{autodesktop}\net-merge"; Filename: "{app}\net-merge-tray.exe"; IconFilename: "{app}\net-merge.ico"; Tasks: desktopicon
 
 [Run]
-; Silent installs can pass /MERGETASKS=!ispnames. It runs twice, because the settings are per Windows
+; Silent installs can pass /MERGETASKS=!ispnames,!updatecheck. Each runs twice, because the settings are per Windows
 ; account: once as the signed-in user, and once as the account Setup runs as. They are the same account
 ; unless a standard user elevated with a different admin account, and then the tray, which runs elevated,
 ; reads the admin account's settings and would never see the choice. The second run is harmless otherwise.
@@ -68,6 +69,10 @@ Filename: "{app}\net-merge.exe"; Parameters: "isp-names off"; Flags: runhidden r
 Filename: "{app}\net-merge.exe"; Parameters: "isp-names off"; Flags: runhidden; Check: TurnIspNamesOff
 Filename: "{app}\net-merge.exe"; Parameters: "isp-names on"; Flags: runhidden runasoriginaluser; Check: TurnIspNamesOn
 Filename: "{app}\net-merge.exe"; Parameters: "isp-names on"; Flags: runhidden; Check: TurnIspNamesOn
+Filename: "{app}\net-merge.exe"; Parameters: "update-check off"; Flags: runhidden runasoriginaluser; Check: TurnUpdateCheckOff
+Filename: "{app}\net-merge.exe"; Parameters: "update-check off"; Flags: runhidden; Check: TurnUpdateCheckOff
+Filename: "{app}\net-merge.exe"; Parameters: "update-check on"; Flags: runhidden runasoriginaluser; Check: TurnUpdateCheckOn
+Filename: "{app}\net-merge.exe"; Parameters: "update-check on"; Flags: runhidden; Check: TurnUpdateCheckOn
 Filename: "{app}\net-merge.exe"; Parameters: "autostart on"; Flags: runhidden; Tasks: autostart; StatusMsg: "Enabling start at sign-in..."
 ; The installer is already elevated, so the tray starts without a second UAC prompt.
 Filename: "{app}\net-merge-tray.exe"; Description: "Start net-merge now"; Flags: nowait postinstall skipifsilent
@@ -79,13 +84,14 @@ Filename: "{app}\net-merge.exe"; Parameters: "autostart off"; Flags: runhidden; 
 Type: filesandordirs; Name: "{localappdata}\net-merge"
 
 [Code]
-// The tick box is applied when it changes from the last install, not on every upgrade: Setup
-// remembers the last choice, and someone may have switched the names on or off in the tray since.
-var PreviousIspNames: String;
+// The tick boxes are applied when they change from the last install, not on every upgrade: Setup
+// remembers the last choice, and someone may have switched them on or off in the tray since.
+var PreviousIspNames, PreviousUpdateCheck: String;
 
 procedure InitializeWizard;
 begin
   PreviousIspNames := GetPreviousData('IspNames', 'on');
+  PreviousUpdateCheck := GetPreviousData('UpdateCheck', 'on');
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
@@ -94,6 +100,10 @@ begin
     SetPreviousData(PreviousDataKey, 'IspNames', 'on')
   else
     SetPreviousData(PreviousDataKey, 'IspNames', 'off');
+  if WizardIsTaskSelected('updatecheck') then
+    SetPreviousData(PreviousDataKey, 'UpdateCheck', 'on')
+  else
+    SetPreviousData(PreviousDataKey, 'UpdateCheck', 'off');
 end;
 
 function TurnIspNamesOff: Boolean;
@@ -104,6 +114,16 @@ end;
 function TurnIspNamesOn: Boolean;
 begin
   Result := WizardIsTaskSelected('ispnames') and (PreviousIspNames = 'off');
+end;
+
+function TurnUpdateCheckOff: Boolean;
+begin
+  Result := (not WizardIsTaskSelected('updatecheck')) and (PreviousUpdateCheck <> 'off');
+end;
+
+function TurnUpdateCheckOn: Boolean;
+begin
+  Result := WizardIsTaskSelected('updatecheck') and (PreviousUpdateCheck = 'off');
 end;
 
 // Turn net-merge off and make sure no copy is running before files are replaced or removed.

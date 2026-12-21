@@ -35,6 +35,9 @@ func setSymbol(it *menuItem, name string) {
 	it.SetTemplateIcon(template, regular)
 }
 
+// setHeaderSymbol does nothing here: the first row keeps the speed icon whatever its state.
+func setHeaderSymbol(*menuItem, string) {}
+
 // leftToRight is U+200E, an invisible mark. In front of a row it keeps the row's numbers on the same
 // side after an Arabic or Hebrew name.
 const leftToRight = string(rune(0x200E))

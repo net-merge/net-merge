@@ -3,11 +3,14 @@ Privacy
 net-merge has no accounts, analytics or telemetry. Besides passing on your own apps' traffic, it only
 connects to:
 
-  - 1.1.1.1 and 8.8.8.8 (Cloudflare and Google public DNS), port 443: a connection that sends no data,
-    to see whether each of your connections has internet.
+  - 1.1.1.1 and 8.8.8.8 (Cloudflare and Google public DNS, and their IPv6 addresses), port 443: a
+    connection that sends no data, to see whether each of your connections has internet. If you pick
+    another "Internet Check" in the tray menu, it connects to those addresses instead: 13.107.42.14
+    and 17.253.144.10 (Microsoft and Apple), or 223.5.5.5 and 223.6.6.6 (Alibaba's AliDNS); or it asks
+    your network's DNS server, or the ones you chose, for a random name under check.net-merge.org.
 
   - api.github.com: the tray reads the newest release number, at start and every 6 hours.
-    Untick "Check For Updates" in the tray menu to stop it.
+    Untick "Check for updates" on the next pages, or "Check For Updates" in the tray menu, to stop it.
 
   - isp-api.net-merge.org, net-merge's own lookup (github.com/net-merge/isp-api): the tray asks who
     provides each connection, to show the provider's name. It sees that connection's public IP

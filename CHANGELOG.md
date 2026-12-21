@@ -3,6 +3,22 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [0.4.7] - 2026-12-22
+
+### Added
+- The tray menu in Simplified Chinese, Traditional Chinese, Japanese, French, German and Spanish,
+  with a *Language* submenu that switches at once. It follows the system language until you pick
+  one. The command line and the log stay in English. Thanks @Ruthlessa (#135).
+- The Windows installer has a *Check for updates* tick box next to *Show ISP names*, and
+  `net-merge update-check on|off` sets it from a terminal.
+
+### Fixed
+- After you change Internet Check or an adapter gets a new address, a late result from the old
+  check can no longer mark the connection up or down. Thanks @La2o (#132).
+- When you change or remove an adapter's speed limit, transfers waiting for the old limit now
+  pick up the change right away. Thanks @La2o (#133).
+- The installer's privacy page lists the addresses the 0.4.6 *Internet Check* choices connect to.
+
 ## [0.4.6] - 2026-12-15
 
 ### Added
