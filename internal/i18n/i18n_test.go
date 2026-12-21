@@ -154,9 +154,10 @@ func TestDetectMapsLocales(t *testing.T) {
 	}
 	for _, c := range env {
 		t.Run(c.value, func(t *testing.T) {
+			// Not Detect: on Windows the system's own locale comes before these variables.
 			t.Setenv(c.key, c.value)
-			if got := Detect(); got != c.want {
-				t.Errorf("Detect() with %s=%q = %q, want %q", c.key, c.value, got, c.want)
+			if got, _ := fromLocale(envLocale()); got != c.want {
+				t.Errorf("%s=%q gives %q, want %q", c.key, c.value, got, c.want)
 			}
 		})
 	}
