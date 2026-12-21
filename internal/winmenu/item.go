@@ -33,6 +33,7 @@ type Item struct {
 	sep, checked, disabled, hidden bool
 	checkable                      bool
 	kind                           string // an adapter row's type, as nics.Kind says: "wifi", "ethernet", "phone", "network"
+	symbol                         string // an icon name when the title cannot say it (see SetSymbol)
 	kids                           []*Item
 }
 
@@ -98,6 +99,11 @@ func (it *Item) Show()                 { it.set(func() { it.hidden = false }) }
 func (it *Item) Check()                { it.set(func() { it.checked = true }) }
 func (it *Item) Uncheck()              { it.set(func() { it.checked = false }) }
 
+// SetSymbol names a row's icon outright ("speed", "pause", "power", ...), as fyne.io/systray's
+// SetTemplateIcon does on the other systems. The tray draws its rows in the interface language, so a
+// row whose icon used to be guessed from an English title keeps it here.
+func (it *Item) SetSymbol(name string) { it.set(func() { it.symbol = name }) }
+
 // SetAdapterKind says what kind of adapter an adapter row is ("wifi", "ethernet", "phone", or anything
 // else for "not known"), so it gets that kind's icon instead of one guessed from its name.
 func (it *Item) SetAdapterKind(kind string) { it.set(func() { it.kind = kind }) }
@@ -131,7 +137,11 @@ func snapshot(items []*Item) []row {
 			}
 		default:
 			hasSub := len(it.kids) > 0
-			rows = append(rows, row{item: it, title: it.title, icon: iconForItem(it.title, hasSub, it.kind), checked: it.checked,
+			icon := symbolIcon(it.symbol)
+			if icon == "" {
+				icon = iconForItem(it.title, hasSub, it.kind)
+			}
+			rows = append(rows, row{item: it, title: it.title, icon: icon, checked: it.checked,
 				checkable: it.checkable, disabled: it.disabled, hasSub: hasSub})
 		}
 	}

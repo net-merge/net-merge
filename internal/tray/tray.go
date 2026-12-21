@@ -186,6 +186,7 @@ func (u *trayUI) setupMenu() *menuItem {
 	} {
 		setSymbol(it, name)
 	}
+	setHeaderSymbol(u.header, "network") // until the first refresh says merging or paused
 	u.localizeStatic()
 	return u.quitItem
 }
@@ -467,16 +468,19 @@ func (u *trayUI) turn(on bool) {
 		state.Clear(u.stateDir)
 		return
 	}
-	u.setHeader(i18n.S().TurningOn)
+	u.setHeader(i18n.S().TurningOn, "sync")
 	if err := u.tun.On(); err != nil {
 		u.lastErr = err.Error()
 		logx.Printf("error: %v\n", err)
 	}
 }
 
-func (u *trayUI) setHeader(s string) {
+// setHeader shows the first row; symbol is its icon in the Windows menu ("speed", "pause", ...), which
+// can no longer be told from the text once the menu is not in English.
+func (u *trayUI) setHeader(s, symbol string) {
 	if s != u.lastHeader {
 		u.header.SetTitle(s)
+		setHeaderSymbol(u.header, symbol)
 		u.lastHeader = s
 	}
 }
@@ -521,9 +525,13 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 	}
 
 	if u.lastErr != "" {
-		u.setHeader(i18n.S().ErrorPrefix + shorten(u.lastErr, 70))
+		u.setHeader(i18n.S().ErrorPrefix+shorten(u.lastErr, 70), "warning")
 	} else {
-		u.setHeader(fmt.Sprintf(i18n.S().HeaderFormat, state, mbps(down), mbps(up)))
+		symbol := "pause"
+		if on {
+			symbol = "speed"
+		}
+		u.setHeader(fmt.Sprintf(i18n.S().HeaderFormat, state, mbps(down), mbps(up)), symbol)
 	}
 
 	for i, r := range u.rows {

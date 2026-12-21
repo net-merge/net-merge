@@ -3,7 +3,9 @@ package i18n
 import (
 	"os"
 	"reflect"
+	"regexp"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -232,6 +234,24 @@ func TestFallbackFillsBlankFields(t *testing.T) {
 			}
 			if f.String() == "" {
 				t.Errorf("%s.%s is blank — fallback should have filled it from English", l, typ.Field(i).Name)
+			}
+		}
+	}
+}
+
+// A translation with a %s more or fewer than English breaks the row it formats.
+func TestVerbsMatchEnglish(t *testing.T) {
+	verbs := regexp.MustCompile(`%[a-z%]`)
+	ev := reflect.ValueOf(en)
+	for _, d := range dicts {
+		dv := reflect.ValueOf(*d)
+		for i := 0; i < dv.NumField(); i++ {
+			if dv.Field(i).Kind() != reflect.String {
+				continue
+			}
+			want := strings.Join(verbs.FindAllString(ev.Field(i).String(), -1), "")
+			if got := strings.Join(verbs.FindAllString(dv.Field(i).String(), -1), ""); got != want {
+				t.Errorf("%s.%s has verbs %q, English has %q", d.Lang, dv.Type().Field(i).Name, got, want)
 			}
 		}
 	}

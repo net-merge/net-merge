@@ -108,8 +108,12 @@ func setAdapterIcon(it *menuItem, kind nics.Kind) { it.w.SetAdapterKind(string(k
 // after an alias (see adapterRow) keeps the numbers on the same side.
 func menuText(s string) string { return s }
 
-// setSymbol does nothing here: the drawn menu picks each row's icon from its text (internal/winmenu).
-func setSymbol(*menuItem, string) {}
+// setSymbol names the row's icon for the drawn menu. The row's text cannot be used for that once the
+// menu is not in English (see winmenu.SetSymbol); the native menu has no icons here.
+func setSymbol(it *menuItem, name string) { it.w.SetSymbol(name) }
+
+// setHeaderSymbol follows the first row's state here: merging, paused, an error, turning on.
+func setHeaderSymbol(it *menuItem, name string) { it.w.SetSymbol(name) }
 
 // systemAccessibility reads the two settings from Windows.
 var systemAccessibility = accessibility{screenReader: screenReaderRunning, highContrast: highContrastOn}
