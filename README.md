@@ -385,6 +385,9 @@ on your other connection when it is at least as fast; see [Use it](#use-it).
    is remembered after a restart.
 8. To start it at sign-in: tick *Start at Sign-In* in the menu (or the box in the Windows installer, or run
    `net-merge autostart on`). On a Mac this needs `sudo net-merge install` once.
+9. **Language.** *Language* switches the menu between *English* and *简体中文*. The menu changes at once,
+   merging is not interrupted, and the choice is kept after a restart. From a terminal:
+   `net-merge language en|zh`.
 
 Tips:
 - Torrent clients already use every connection. Leave qBittorrent's network interface on *Any interface*.
@@ -599,6 +602,7 @@ net-merge quit            pause and close the tray
 net-merge status | list   live numbers / which connections are used
 net-merge internet-check  how each connection is checked for internet (see Troubleshooting)
 net-merge autostart on|off|status
+net-merge language en|zh  the menu language: English or 简体中文
 net-merge socks           plain SOCKS5 proxy on 127.0.0.1:1080 (no admin, per app)
 net-merge cleanup         remove leftover routes after a crash
 net-merge install         macOS only: `sudo net-merge install` (see above)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"net-merge/internal/engine"
+	"net-merge/internal/i18n"
 	"net-merge/internal/icon"
 	"net-merge/internal/logx"
 	"net-merge/internal/nics"
@@ -37,6 +38,7 @@ const usage = `net-merge: use all your network adapters at once.
   net-merge socks      plain SOCKS5 proxy on 127.0.0.1:1080 (no admin, per-app)
   net-merge list       show detected adapters
   net-merge autostart on|off|status   start the tray at sign-in (Windows: no UAC prompt)
+  net-merge language en|zh   the menu language: en = English, zh = 简体中文 (kept after a restart)
   net-merge cleanup    remove leftover routes after a crash (admin/root)
   net-merge install    macOS: sudo net-merge install lets the tray start without a password
   net-merge version
@@ -352,6 +354,8 @@ func main() {
 		cmdAlias(args)
 	case "isp-names":
 		cmdISPNames(args)
+	case "language":
+		cmdLanguage(args)
 	case "socks":
 		cmdSocks(args)
 	case "list":
@@ -536,6 +540,54 @@ func cmdControl(name string, args []string) {
 	}
 	_ = wasOn
 	die(fmt.Errorf("sent %q but it did not take effect (does this instance support it? run: net-merge tray)", name))
+}
+
+// cmdLanguage sets the menu language: en for English, zh for Simplified Chinese. A running tray gets
+// it through ctl/ and saves it; with nothing running, settings.json is written here, so the next start
+// picks it up.
+func cmdLanguage(args []string) {
+	fs := flag.NewFlagSet("language", flag.ExitOnError)
+	dir := fs.String("state-dir", state.DefaultDir(), "state directory")
+	fs.Parse(args)
+	rest := fs.Args()
+	s, err := state.LoadSettings(*dir)
+	if err != nil {
+		die(err)
+	}
+	now := i18n.EN // an empty or unreadable setting means English
+	if l, ok := i18n.Parse(s.Language); ok {
+		now = l
+	}
+	if len(rest) == 0 {
+		fmt.Printf("language: %s (%s)   choices: en, zh\n", now, i18n.Name(now))
+		return
+	}
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: net-merge language en|zh")
+		os.Exit(2)
+	}
+	l, ok := i18n.Parse(rest[0])
+	if !ok {
+		die(i18n.ErrUnknown)
+	}
+	s.Language = string(l)
+	if err := state.SaveSettings(*dir, s); err != nil {
+		die(err)
+	}
+	if platform.InstanceRunning() {
+		if err := state.SendLanguage(*dir, string(l)); err != nil {
+			die(err)
+		}
+		// The instance applies it within a second and saves it too; that save is the proof it did.
+		deadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(deadline) {
+			if got, err := state.LoadSettings(*dir); err == nil && got.Language == string(l) {
+				break
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+	}
+	fmt.Printf("language: %s (%s)\n", l, i18n.Name(l))
 }
 
 func cmdStatus(args []string) {

@@ -6,6 +6,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"net-merge/internal/i18n"
 )
 
 // Text goes through DirectWrite and Direct2D, as it does in the desktop's XAML menu: exact fractional
@@ -95,6 +97,7 @@ var (
 	dcTarget   *comObject
 	textBrush  *comObject
 	formats    = map[int]textFormats{} // per DPI
+	formatLang i18n.Lang               // the language those formats were made for
 )
 
 type textFormats struct{ text, icon, rowIcon *comObject }
@@ -160,11 +163,11 @@ func firstInstalled(names ...string) string {
 	return names[len(names)-1]
 }
 
-func newFormat(family string, sizePx float64) *comObject {
+func newFormat(family, locale string, sizePx float64) *comObject {
 	const regular, normalStyle, normalStretch = 400, 0, 5
 	var f *comObject
 	wfamily, _ := windows.UTF16PtrFromString(family)
-	wlocale, _ := windows.UTF16PtrFromString("en-us")
+	wlocale, _ := windows.UTF16PtrFromString(locale)
 	dwFactory.call(dwCreateTextFormat, uintptr(unsafe.Pointer(wfamily)), 0, regular, normalStyle, normalStretch, float32Arg(sizePx), uintptr(unsafe.Pointer(wlocale)), uintptr(unsafe.Pointer(&f)))
 	if f != nil {
 		const paraCenter, noWrap = 2, 1
@@ -175,16 +178,26 @@ func newFormat(family string, sizePx float64) *comObject {
 }
 
 func formatsFor(dpi int) textFormats {
+	if formatLang != i18n.Current() { // another language: the open formats are in the old font
+		formats = map[int]textFormats{}
+		formatLang = i18n.Current()
+	}
 	fs, ok := formats[dpi]
 	if ok {
 		return fs
 	}
 	scale := float64(dpi) / baseDPI
 	icons := firstInstalled("Segoe Fluent Icons", "Segoe MDL2 Assets")
+	// Segoe UI has no Chinese glyphs, so a Chinese menu would fall back per glyph to a font DirectWrite
+	// picks, with uneven weight. Naming a font with the characters makes every row look the same.
+	family, locale := "Segoe UI Variable Text", "en-us"
+	if i18n.Current() == i18n.ZH {
+		family, locale = firstInstalled("Microsoft YaHei UI", "Microsoft YaHei", "SimSun", "Segoe UI"), "zh-cn"
+	}
 	fs = textFormats{
-		text:    newFormat(firstInstalled("Segoe UI Variable Text", "Segoe UI"), dipFont*scale),
-		icon:    newFormat(icons, dipChevron*scale),
-		rowIcon: newFormat(icons, dipIconBox*scale),
+		text:    newFormat(firstInstalled(family), locale, dipFont*scale),
+		icon:    newFormat(icons, "en-us", dipChevron*scale),
+		rowIcon: newFormat(icons, "en-us", dipIconBox*scale),
 	}
 	if fs.text != nil { // a title too long for the monitor ends in an ellipsis
 		var sign *comObject

@@ -32,6 +32,9 @@ type Settings struct {
 	InternetCheck string `json:"internet_check,omitempty"`
 	// CustomDNS are the DNS servers of InternetCheck "custom", kept when another check is picked.
 	CustomDNS []string `json:"custom_dns,omitempty"`
+	// Language is the interface language (internal/i18n): "" or "en" for English, "zh" for
+	// Simplified Chinese. A patch on top of upstream net-merge; upstream has English only.
+	Language string `json:"language,omitempty"`
 }
 
 // Check is the internet check these settings ask for, or the default one if they make no sense.

@@ -33,6 +33,30 @@ const (
 // stay on the same side of an Arabic or Hebrew name.
 const leftToRight = string(rune(0x200E))
 
+// symbolIcons are the names the tray gives a row with SetSymbol. They are the same names the other
+// systems' menus take, and they are what keeps the icons right when the row is in Chinese.
+var symbolIcons = map[string]string{
+	"speed":    iconSpeed,
+	"pause":    iconPause,
+	"play":     iconPlay,
+	"sync":     iconSync,
+	"globe":    iconGlobe,
+	"link":     iconLink,
+	"person":   iconPerson,
+	"info":     iconInfo,
+	"download": iconDownload,
+	"power":    iconPower,
+	"game":     iconGame,
+	"cool":     iconCool,
+	"isp":      iconProvider,
+	"check":    iconCheck,
+	"warning":  iconWarning,
+	"network":  iconNetwork,
+}
+
+// symbolIcon is a row's icon by the name SetSymbol was given, or "" for no name this menu knows.
+func symbolIcon(name string) string { return symbolIcons[name] }
+
 // iconFor picks a row's icon from its title. Titles change while the menu runs, so this is asked each
 // time a row is drawn: "Start Merging" and "Pause Merging" swap icons by themselves. A row with no icon,
 // like a speed limit in a submenu, returns "" and shows its check mark on the left instead.

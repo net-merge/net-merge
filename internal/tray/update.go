@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"net-merge/internal/i18n"
 	"net-merge/internal/logx"
 	"net-merge/internal/update"
 )
@@ -60,7 +61,7 @@ func (u *trayUI) setUpdateCheck(on bool) {
 	}
 	u.updateShown.Store(false)
 	u.versionItem.SetTitle(versionLabel(u.version))
-	u.versionItem.SetTooltip(versionTip)
+	u.versionItem.SetTooltip(i18n.T(versionTip))
 	setSymbol(u.versionItem, "info")
 }
 
@@ -78,7 +79,7 @@ func (u *trayUI) showUpdate(latest string) {
 	logx.Printf("update check: %s is available\n", latest)
 	u.updateShown.Store(true)
 	u.versionItem.SetTitle(updateLabel(u.version))
-	u.versionItem.SetTooltip(versionLabel(latest) + " is out. Click to see what changed and update.")
+	u.versionItem.SetTooltip(i18n.F("%s is out. Click to see what changed and update.", versionLabel(latest)))
 	setSymbol(u.versionItem, "download")
 }
 

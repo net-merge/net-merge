@@ -17,6 +17,7 @@ import (
 	"fyne.io/systray"
 
 	"net-merge/internal/engine"
+	"net-merge/internal/i18n"
 	"net-merge/internal/icon"
 	"net-merge/internal/logx"
 	"net-merge/internal/nics"
@@ -87,6 +88,59 @@ type trayUI struct {
 	adapters                                         []nics.Nic
 	kinds                                            map[string]nics.Kind
 	lastKinds                                        [trayRows]nics.Kind
+
+	// The interface language (internal/i18n). statics are the rows with a fixed title, kept with
+	// their English keys so a language change can set them again without rebuilding the menu.
+	langItem *menuItem
+	langEN   *menuItem
+	langZH   *menuItem
+	statics  []staticRow
+}
+
+// staticRow is a menu row whose text comes from the dictionary: key is the English source string,
+// tip the English tooltip (or nil for none). Both are looked up again on a language change.
+type staticRow struct {
+	it  *menuItem
+	key string
+	tip func() string
+}
+
+// row registers a row as translatable and sets its text now.
+func (u *trayUI) row(it *menuItem, key string, tip func() string) *menuItem {
+	it.SetTitle(i18n.T(key))
+	if tip != nil {
+		it.SetTooltip(tip())
+	}
+	u.statics = append(u.statics, staticRow{it: it, key: key, tip: tip})
+	return it
+}
+
+// tipKey is a tooltip that never changes.
+func tipKey(key string) func() string { return func() string { return i18n.T(key) } }
+
+// menuItem adds a row with a fixed title and a fixed tooltip.
+func (u *trayUI) addRow(key, tip string) *menuItem {
+	return u.row(addMenuItem(i18n.T(key), i18n.T(tip)), key, tipKey(tip))
+}
+
+// menuItemTip adds a row whose tooltip depends on the current state (a cap, a cool-down rate).
+func (u *trayUI) addRowTip(key string, tip func() string) *menuItem {
+	return u.row(addMenuItem(i18n.T(key), tip()), key, tip)
+}
+
+// checkItem adds a checkbox row with a fixed title and a fixed tooltip.
+func (u *trayUI) addCheck(key, tip string, checked bool) *menuItem {
+	return u.row(addMenuItemCheckbox(i18n.T(key), i18n.T(tip), checked), key, tipKey(tip))
+}
+
+// checkItemTip adds a checkbox row whose tooltip depends on the current state.
+func (u *trayUI) addCheckTip(key string, tip func() string, checked bool) *menuItem {
+	return u.row(addMenuItemCheckbox(i18n.T(key), tip(), checked), key, tip)
+}
+
+// subItem adds a checkbox row to a submenu.
+func (u *trayUI) addSub(parent *menuItem, key, tip string, checked bool) *menuItem {
+	return u.row(parent.AddSubMenuItemCheckbox(i18n.T(key), i18n.T(tip), checked), key, tipKey(tip))
 }
 
 func (u *trayUI) setupMenu() *menuItem {
@@ -100,18 +154,22 @@ func (u *trayUI) setupMenu() *menuItem {
 	}
 	systray.SetIcon(u.iconOff)
 	systray.SetTooltip("net-merge")
-	settings, _ := state.LoadSettings(u.stateDir) // a bad file was already reported at start
+	settings, _ := state.LoadSettings(u.stateDir)   // a bad file was already reported at start
+	if l, ok := i18n.Parse(settings.Language); ok { // the language saved last time, before any row
+		i18n.Set(l)
+	}
 	startMenu(settings.PlainMenu)
 	u.header = addMenuItem("net-merge", "")
 	u.header.Disable()
 	addSeparator()
 	u.limitClicks = make(chan limitClick, trayRows)
 	for i := 0; i < trayRows; i++ {
-		r := addMenuItem("", "Click to cap this adapter's speed (download and upload)")
+		r := addMenuItem("", i18n.T("Click to cap this adapter's speed (download and upload)"))
 		setAdapterIcon(r, nics.Unknown)
 		u.rows = append(u.rows, r)
-		addLimit := func(mbitPerSec float64, title string) *menuItem {
-			it := r.AddSubMenuItemCheckbox(title, limitTip(mbitPerSec), false)
+		addLimit := func(mbitPerSec float64, key string) *menuItem {
+			it := u.row(r.AddSubMenuItemCheckbox(i18n.T(key), limitTip(mbitPerSec), false), key,
+				func() string { return limitTip(mbitPerSec) })
 			go func() {
 				for range it.ClickedCh {
 					u.limitClicks <- u.limitClickFor(i, mbitPerSec)
@@ -129,14 +187,14 @@ func (u *trayUI) setupMenu() *menuItem {
 		r.Hide()
 	}
 	addSeparator()
-	u.ispItem = addMenuItemCheckbox("Show ISP Names", "Asks isp-api.net-merge.org, our own lookup with no logs, through each adapter; it sees that adapter's public IP. On until you untick it.", u.prefs.LookupISP)
-	u.v6Item = addMenuItemCheckbox("Use All Adapters", "Ticked: apps are pushed to IPv4 so every adapter is used. Unticked: IPv6 is allowed and funnels onto the adapters that have it.", u.bal.V6Mode() == engine.V6Auto)
-	u.gameItem = addMenuItemCheckbox("Game Mode", "Detects active game or voice UDP streams and keeps new downloads off that connection.", u.sched.GameMode())
-	u.autoItem = addMenuItemCheckbox("Auto-Pause", "Pauses merging by itself when fewer than two connections have internet, and starts it again when a second one works. Pausing or starting by hand always wins.", u.ap.enabled)
-	u.checkItem = addMenuItem("Internet Check", "How net-merge tells that a connection reaches the internet. Pick another if a connection shows no internet while websites work on it.")
+	u.ispItem = u.addCheck("Show ISP Names", "Asks isp-api.net-merge.org, our own lookup with no logs, through each adapter; it sees that adapter's public IP. On until you untick it.", u.prefs.LookupISP)
+	u.v6Item = u.addCheck("Use All Adapters", "Ticked: apps are pushed to IPv4 so every adapter is used. Unticked: IPv6 is allowed and funnels onto the adapters that have it.", u.bal.V6Mode() == engine.V6Auto)
+	u.gameItem = u.addCheck("Game Mode", "Detects active game or voice UDP streams and keeps new downloads off that connection.", u.sched.GameMode())
+	u.autoItem = u.addCheck("Auto-Pause", "Pauses merging by itself when fewer than two connections have internet, and starts it again when a second one works. Pausing or starting by hand always wins.", u.ap.enabled)
+	u.checkItem = u.addRow("Internet Check", "How net-merge tells that a connection reaches the internet. Pick another if a connection shows no internet while websites work on it.")
 	u.checkClicks = make(chan string, 1)
 	for _, ch := range checkChoices {
-		it := u.checkItem.AddSubMenuItemCheckbox(ch.title, ch.tip, false)
+		it := u.addSubRow(u.checkItem, ch.title, ch.tip, false)
 		u.checkChoice = append(u.checkChoice, it)
 		go func() {
 			for range it.ClickedCh {
@@ -145,20 +203,28 @@ func (u *trayUI) setupMenu() *menuItem {
 		}()
 	}
 	u.showCheck(settings)
-	u.coolItem = addMenuItemCheckbox("Cool Down Phone", coolTip(u.sched.CoolRate()), u.sched.PhoneCooling())
-	u.signInItem = addMenuItemCheckbox("Start at Sign-In", "Starts net-merge when you sign in, with no password or admin prompt.", platform.AutostartEnabled())
+	u.coolItem = u.addCheckTip("Cool Down Phone", func() string { return coolTip(u.sched.CoolRate()) }, u.sched.PhoneCooling())
+	u.signInItem = u.addCheck("Start at Sign-In", "Starts net-merge when you sign in, with no password or admin prompt.", platform.AutostartEnabled())
 	u.checkUpdates.Store(!settings.NoUpdateCheck)
 	u.recheck = make(chan struct{}, 1)
 	u.newRelease = make(chan string)
-	u.updatesItem = addMenuItemCheckbox("Check For Updates", "Asks GitHub for the newest release number at start and every 6 hours.", !settings.NoUpdateCheck)
+	u.updatesItem = u.addCheck("Check For Updates", "Asks GitHub for the newest release number at start and every 6 hours.", !settings.NoUpdateCheck)
 	u.showSpeed = !settings.HideSpeed
 	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" { // Linux panels: net-merge status -waybar
-		u.speedItem = addMenuItemCheckbox("Show Speed", "Shows download and upload beside the icon: all connections while merging, the default one while paused.", u.showSpeed)
+		u.speedItem = u.addCheck("Show Speed", "Shows download and upload beside the icon: all connections while merging, the default one while paused.", u.showSpeed)
 		setSymbol(u.speedItem, "speed")
 	}
-	u.toggleItem = addMenuItem("Start Merging", "")
-	u.versionItem = addMenuItem(versionLabel(u.version), versionTip)
-	quit := addMenuItem("Quit", "Turns system-wide mode off and exits")
+	addSeparator()
+	u.langItem = u.addRow("Language", "The language of this menu. Kept after a restart.")
+	setSymbol(u.langItem, "globe")
+	// The language names are never translated: each is written in its own language, so the row that
+	// switches to it is readable whatever the menu shows now.
+	u.langEN = u.langItem.AddSubMenuItemCheckbox(i18n.Name(i18n.EN), "", true)
+	u.langZH = u.langItem.AddSubMenuItemCheckbox(i18n.Name(i18n.ZH), "", false)
+	u.showLanguage()
+	u.toggleItem = u.addRow("Start Merging", "")
+	u.versionItem = u.row(addMenuItem(versionLabel(u.version), i18n.T(versionTip)), versionTip, tipKey(versionTip))
+	quit := u.addRow("Quit", "Turns system-wide mode off and exits")
 	for it, name := range map[*menuItem]string{
 		u.header: "speed", u.ispItem: "isp", u.v6Item: "globe", u.gameItem: "game",
 		u.autoItem: "link", u.checkItem: "check", u.coolItem: "cool", u.signInItem: "person", u.updatesItem: "sync", u.toggleItem: "play",
@@ -167,6 +233,63 @@ func (u *trayUI) setupMenu() *menuItem {
 		setSymbol(it, name)
 	}
 	return quit
+}
+
+// checkSubItem adds a row to the Internet Check submenu, translated like the menu.
+func (u *trayUI) addSubRow(parent *menuItem, key, tip string, checked bool) *menuItem {
+	return u.row(parent.AddSubMenuItemCheckbox(i18n.T(key), i18n.T(tip), checked), key, tipKey(tip))
+}
+
+// showLanguage ticks the language in use.
+func (u *trayUI) showLanguage() {
+	if u.langEN == nil {
+		return
+	}
+	if i18n.Current() == i18n.ZH {
+		u.langEN.Uncheck()
+		u.langZH.Check()
+		return
+	}
+	u.langEN.Check()
+	u.langZH.Uncheck()
+}
+
+// applyLanguage switches the interface language: the saved choice, every fixed row, then the rows
+// that change while it runs. Merging is left alone, so nothing open is cut.
+func (u *trayUI) applyLanguage(l i18n.Lang, save bool) {
+	if i18n.Current() != l {
+		i18n.Set(l)
+	}
+	if save {
+		if err := u.saveSetting(func(s *state.Settings) { s.Language = string(l) }); err != nil {
+			u.lastErr = i18n.T("language: ") + err.Error()
+			logx.Printf("error: %s\n", u.lastErr)
+		}
+	}
+	for _, r := range u.statics {
+		r.it.SetTitle(i18n.T(r.key))
+		if r.tip != nil {
+			r.it.SetTooltip(r.tip())
+		}
+	}
+	u.showLanguage()
+	if s, err := state.LoadSettings(u.stateDir); err == nil {
+		u.showCheck(s)
+	}
+	// The header, the toggle and the adapter rows are written by refresh from stateWord and the
+	// adapter snapshot: clear what it remembers, so it writes them again in the new language.
+	u.lastOn = nil
+	u.lastHeader = ""
+	u.lastTip = ""
+	for i := range u.lastRows {
+		u.lastRows[i] = ""
+	}
+	if u.updateShown.Load() { // the version line: keep the update it is offering, in the new language
+		u.versionItem.SetTitle(updateLabel(u.version))
+	} else {
+		u.versionItem.SetTitle(versionLabel(u.version))
+	}
+	u.refresh()
 }
 
 func (u *trayUI) onReady() {
@@ -199,7 +322,7 @@ func (u *trayUI) onReady() {
 				on := !u.gameItem.Checked()
 				u.lastErr = ""
 				if err := u.saveSetting(func(s *state.Settings) { s.GameMode = on }); err != nil {
-					u.lastErr = "keep a connection free: " + err.Error()
+					u.lastErr = i18n.T("keep a connection free: ") + err.Error()
 					logx.Printf("error: %s\n", u.lastErr)
 				} else if on {
 					u.gameItem.Check()
@@ -218,7 +341,7 @@ func (u *trayUI) onReady() {
 				on := !u.signInItem.Checked()
 				u.lastErr = ""
 				if err := platform.SetAutostart(on); err != nil {
-					u.lastErr = "start at sign-in: " + err.Error()
+					u.lastErr = i18n.T("start at sign-in: ") + err.Error()
 					logx.Printf("error: %s\n", u.lastErr)
 				} else if on {
 					u.signInItem.Check()
@@ -238,7 +361,7 @@ func (u *trayUI) onReady() {
 				u.lastErr = ""
 				// Saved first, so the box never shows a choice that is gone after a restart.
 				if err := u.saveSetting(func(s *state.Settings) { s.PhoneCooling = on }); err != nil {
-					u.lastErr = "cool down phone hotspots: " + err.Error()
+					u.lastErr = i18n.T("cool down phone hotspots: ") + err.Error()
 					logx.Printf("error: %s\n", u.lastErr)
 				} else if on {
 					u.coolItem.Check()
@@ -250,7 +373,7 @@ func (u *trayUI) onReady() {
 				on := !u.speedItem.Checked()
 				u.lastErr = ""
 				if err := u.saveSetting(func(s *state.Settings) { s.HideSpeed = !on }); err != nil {
-					u.lastErr = "show speed: " + err.Error()
+					u.lastErr = i18n.T("show speed: ") + err.Error()
 					logx.Printf("error: %s\n", u.lastErr)
 					continue
 				}
@@ -268,7 +391,7 @@ func (u *trayUI) onReady() {
 				on := !u.updatesItem.Checked()
 				u.lastErr = ""
 				if err := u.saveSetting(func(s *state.Settings) { s.NoUpdateCheck = !on }); err != nil {
-					u.lastErr = "check for updates: " + err.Error()
+					u.lastErr = i18n.T("check for updates: ") + err.Error()
 					logx.Printf("error: %s\n", u.lastErr)
 					continue
 				}
@@ -282,6 +405,10 @@ func (u *trayUI) onReady() {
 				if err := platform.OpenURL(u.versionURL()); err != nil {
 					logx.Printf("error: opening the release page: %v\n", err)
 				}
+			case <-u.langEN.ClickedCh:
+				u.applyLanguage(i18n.EN, true)
+			case <-u.langZH.ClickedCh:
+				u.applyLanguage(i18n.ZH, true)
 			case mode := <-u.checkClicks:
 				u.setCheck(state.CheckRequest{Mode: mode})
 			case c := <-u.limitClicks:
@@ -292,7 +419,7 @@ func (u *trayUI) onReady() {
 			case <-tick.C:
 				if req, ok := state.TakeAlias(u.stateDir); ok {
 					if err := state.SetAlias(u.stateDir, req.Adapter, req.Alias); err != nil {
-						u.lastErr = "alias: " + err.Error()
+						u.lastErr = i18n.T("alias: ") + err.Error()
 					} else if p, err := state.LoadTrayPreferences(u.stateDir); err == nil {
 						u.applyPrefs(p)
 					}
@@ -302,6 +429,9 @@ func (u *trayUI) onReady() {
 				}
 				if req, ok := state.TakeLimit(u.stateDir); ok { // `net-merge limit ...` from a terminal
 					u.applyLimit(req.Adapter, req.Mbps)
+				}
+				if l, ok := state.TakeLanguage(u.stateDir); ok { // `net-merge language zh`
+					u.applyLanguage(l, false) // the command already saved it
 				}
 				switch { // `net-merge on|off|quit` from a terminal
 				case state.TakeMarker(u.stateDir, "quit"):
@@ -364,7 +494,7 @@ func (u *trayUI) turn(on bool) {
 		state.Clear(u.stateDir)
 		return
 	}
-	u.setHeader("Turning On...")
+	u.setHeader(i18n.T("Turning On..."))
 	if err := u.tun.On(); err != nil {
 		u.lastErr = err.Error()
 		logx.Printf("error: %v\n", err)
@@ -394,11 +524,11 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 	if u.lastOn == nil || *u.lastOn != on {
 		if on {
 			systray.SetIcon(u.iconOn)
-			u.toggleItem.SetTitle("Pause Merging")
+			u.toggleItem.SetTitle(i18n.T("Pause Merging"))
 			setSymbol(u.toggleItem, "pause")
 		} else {
 			systray.SetIcon(u.iconOff)
-			u.toggleItem.SetTitle("Start Merging")
+			u.toggleItem.SetTitle(i18n.T("Start Merging"))
 			setSymbol(u.toggleItem, "play")
 		}
 		u.lastOn = &on
@@ -414,11 +544,11 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 	u.refreshSpeed(on, live)
 	state := stateWord(on)
 	if !on && u.ap.enabled && u.ap.waiting && !u.ap.manualOff {
-		state = "Paused: One Connection"
+		state = i18n.T("Paused: One Connection")
 	}
 
 	if u.lastErr != "" {
-		u.setHeader("Error: " + shorten(u.lastErr, 70))
+		u.setHeader(i18n.T("Error: ") + shorten(u.lastErr, 70))
 	} else {
 		u.setHeader(fmt.Sprintf("%s  ·  ↓%s ↑%s Mbps", state, mbps(down), mbps(up)))
 	}
@@ -502,7 +632,7 @@ func (u *trayUI) toggleISP() {
 	want := !u.ispItem.Checked() // what the click asked for, whatever the file says by now
 	p, err := state.UpdateTrayPreferences(u.stateDir, func(p *state.TrayPreferences) { p.LookupISP = want })
 	if err != nil {
-		u.lastErr = "ISP lookup preference: " + err.Error()
+		u.lastErr = i18n.T("ISP lookup preference: ") + err.Error()
 		logx.Printf("error: %s\n", u.lastErr)
 		return
 	}
@@ -532,13 +662,13 @@ func adapterRow(s engine.SlotStats, on bool, alias, isp string) string {
 	// Keep the numeric traffic suffix left-to-right after an Arabic/Hebrew alias.
 	txt := fmt.Sprintf("%s\u200e  ↓%s ↑%s", name, mbps(s.LinkIn), mbps(s.LinkOut))
 	if s.LimitMbps > 0 {
-		txt += "  max " + strconv.FormatFloat(s.LimitMbps, 'f', -1, 64)
+		txt += "  " + i18n.T("max ") + strconv.FormatFloat(s.LimitMbps, 'f', -1, 64)
 	}
 	if on && s.CoolMbps > 0 { // only traffic net-merge relays is held back, so say it only while merging
-		txt += "  cooling " + strconv.FormatFloat(s.CoolMbps, 'f', -1, 64)
+		txt += "  " + i18n.T("cooling ") + strconv.FormatFloat(s.CoolMbps, 'f', -1, 64)
 	}
 	if s.State != "up" && s.State6 != "up" { // neither family verified yet, or no internet
-		txt += "  - " + s.State
+		txt += "  - " + i18n.T(s.State)
 	}
 	return txt
 }
@@ -550,9 +680,9 @@ const tooltipMax = 63
 // stateWord is how the tray names the two states.
 func stateWord(on bool) string {
 	if on {
-		return "Merging"
+		return i18n.T("Merging")
 	}
-	return "Paused"
+	return i18n.T("Paused")
 }
 
 // versionLabel is the line above Quit, so a bug report has the version without a terminal.
@@ -565,7 +695,7 @@ func versionLabel(v string) string {
 }
 
 // updateLabel is the version line once GitHub has a newer release.
-func updateLabel(running string) string { return versionLabel(running) + " (Update Available)" }
+func updateLabel(running string) string { return versionLabel(running) + i18n.T(" (Update Available)") }
 
 // withV adds the "v" that releases are tagged with, unless the build says "dev" or has one already.
 func withV(v string) string {
@@ -593,11 +723,11 @@ func trayTooltip(state string, down, up float64, live []engine.SlotStats) string
 				l += " ↑" + mbps(s.LinkOut)
 			}
 			if s.State == "no internet" && s.State6 != "up" {
-				l += " (no net)"
+				l += i18n.T(" (no net)")
 			}
 			lines = append(lines, l)
 		}
-		lines = append(lines, "Total ↓"+mbps(down)+" ↑"+mbps(up)+unit)
+		lines = append(lines, i18n.T("Total")+" ↓"+mbps(down)+" ↑"+mbps(up)+unit)
 		return strings.Join(lines, "\n")
 	}
 	leanest := build(state, false, "")
@@ -671,9 +801,9 @@ func (u *trayUI) setCheck(req state.CheckRequest) {
 	s.ApplyCheck(req)
 	c, err := s.Check()
 	if err != nil { // Custom DNS ticked before any server was given
-		u.lastErr = "Custom DNS: run net-merge internet-check followed by your DNS servers"
+		u.lastErr = i18n.T("Custom DNS: run net-merge internet-check followed by your DNS servers")
 	} else if err = state.SaveSettings(u.stateDir, s); err != nil {
-		u.lastErr = "internet check: " + err.Error()
+		u.lastErr = i18n.T("internet check: ") + err.Error()
 		logx.Printf("error: %s\n", u.lastErr)
 	} else {
 		u.lastErr = ""
@@ -693,7 +823,7 @@ func (u *trayUI) showCheck(s state.Settings) {
 			u.checkChoice[i].Uncheck()
 		}
 		if ch.mode == engine.CheckCustomDNS && len(s.CustomDNS) > 0 {
-			u.checkChoice[i].SetTitle("Custom DNS (" + strings.Join(s.CustomDNS, ", ") + ")")
+			u.checkChoice[i].SetTitle(i18n.F("Custom DNS (%s)", strings.Join(s.CustomDNS, ", ")))
 		}
 	}
 }
@@ -707,8 +837,7 @@ func (u *trayUI) saveSetting(set func(*state.Settings)) error {
 // coolTip explains the opt-in. A phone is always checked for internet gently and kept off light
 // traffic when another link is as fast; this box only adds the slowdown, which costs speed.
 func coolTip(mbitPerSec float64) string {
-	return "Off: a phone hotspot keeps its full speed. Ticked: after 3 minutes of heavy use a phone hotspot is held at " +
-		limitText(mbitPerSec) + " until it has had a rest, so it stays cooler. Remembered after a restart."
+	return i18n.F("Off: a phone hotspot keeps its full speed. Ticked: after 3 minutes of heavy use a phone hotspot is held at %s until it has had a rest, so it stays cooler. Remembered after a restart.", limitText(mbitPerSec))
 }
 
 // limitPresets are the caps offered in each adapter's submenu, in Mbit/s.
@@ -755,10 +884,9 @@ func limitText(mbitPerSec float64) string {
 
 func limitTip(mbitPerSec float64) string {
 	if mbitPerSec <= 0 {
-		return "No cap: the adapter may use its full speed."
+		return i18n.T("No cap: the adapter may use its full speed.")
 	}
-	return "Cap this adapter at " + limitText(mbitPerSec) +
-		" for downloads and uploads, across all of its flows. Takes effect immediately."
+	return i18n.F("Cap this adapter at %s for downloads and uploads, across all of its flows. Takes effect immediately.", limitText(mbitPerSec))
 }
 
 // showLimit ticks the cap the adapter shown in row is using.
