@@ -32,6 +32,7 @@ const usage = `net-merge: use all your network adapters at once.
   net-merge limit      list the saved speed limits
   net-merge alias <adapter> [name]   set a display name (omit name to remove it)
   net-merge isp-names on|off   show each connection's provider in the tray (on by default)
+  net-merge update-check on|off   the tray asks GitHub for a newer version (on by default)
   net-merge internet-check <check|DNS servers>   how a connection is tested for internet, for networks
                        that block 1.1.1.1 and 8.8.8.8 (run it alone for the choices)
   net-merge socks      plain SOCKS5 proxy on 127.0.0.1:1080 (no admin, per-app)
@@ -352,6 +353,8 @@ func main() {
 		cmdAlias(args)
 	case "isp-names":
 		cmdISPNames(args)
+	case "update-check":
+		cmdUpdateCheck(args)
 	case "socks":
 		cmdSocks(args)
 	case "list":

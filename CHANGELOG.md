@@ -3,6 +3,15 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Added
+- The Windows installer has a *Check for updates* tick box next to *Show ISP names*, and
+  `net-merge update-check on|off` sets it from a terminal.
+
+### Fixed
+- The installer's privacy page lists the addresses the 0.4.6 *Internet Check* choices connect to.
+
 ## [0.4.6] - 2026-12-15
 
 ### Added
