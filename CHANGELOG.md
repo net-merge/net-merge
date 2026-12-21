@@ -3,7 +3,7 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
-## [Unreleased]
+## [0.4.7] - 2026-12-22
 
 ### Added
 - The tray menu in Simplified Chinese, Traditional Chinese, Japanese, French, German and Spanish,
