@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- Adapters with no internet no longer reset automatic link weights to equal or hold down the weights
+  of working adapters.
+
 ## [0.4.7] - 2026-12-22
 
 ### Added
