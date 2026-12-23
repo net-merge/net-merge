@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"os/signal"
@@ -55,11 +56,20 @@ func (w weightFlags) Set(v string) error {
 		return fmt.Errorf(`want "Name=3", got %q`, v)
 	}
 	n, err := strconv.ParseFloat(v[i+1:], 64)
-	if err != nil || n <= 0 {
-		return fmt.Errorf("weight must be > 0 in %q", v)
+	if err != nil || !(n > 0) || math.IsInf(n, 0) { // !(n > 0) also refuses NaN, which no scheduler comparison can place
+		return fmt.Errorf("weight must be a number > 0 in %q", v)
 	}
 	w[v[:i]] = n
 	return nil
+}
+
+// checkCoolRate holds -phone-cool to 0..LimitMaxMbps. NaN fails both comparisons of the plain range test, so
+// it is refused here by asking for the range to hold.
+func checkCoolRate(mbitPerSec float64) error {
+	if mbitPerSec >= 0 && mbitPerSec <= engine.LimitMaxMbps {
+		return nil
+	}
+	return fmt.Errorf("-phone-cool must be between 0 and %.0f Mbit/s, got %v", float64(engine.LimitMaxMbps), mbitPerSec)
 }
 
 type common struct {
@@ -184,8 +194,8 @@ func (c *common) boot(mode func() string) (*engine.Scheduler, *engine.Balancer, 
 	if len(nics) == 0 {
 		return nil, nil, fmt.Errorf("no usable IPv4 adapters found (try: net-merge list)")
 	}
-	if c.cool < 0 || c.cool > engine.LimitMaxMbps {
-		return nil, nil, fmt.Errorf("-phone-cool must be between 0 and %.0f Mbit/s, got %v", float64(engine.LimitMaxMbps), c.cool)
+	if err := checkCoolRate(c.cool); err != nil {
+		return nil, nil, err
 	}
 	sched := engine.NewScheduler(nics)
 	sched.SetAuto(c.auto && len(c.weights) == 0)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -136,6 +137,32 @@ func TestPhoneCoolingFlagFallsBackToTheSavedChoice(t *testing.T) {
 		}
 		if got := com.cooling.or(c.saved); got != c.want {
 			t.Errorf("%v with saved=%v: cooling %v, want %v", c.args, c.saved, got, c.want)
+		}
+	}
+}
+
+func TestWeightFlagRejectsWhatIsNotAPositiveNumber(t *testing.T) {
+	for _, v := range []string{"Wi-Fi=NaN", "Wi-Fi=nan", "Wi-Fi=Inf", "Wi-Fi=+Inf", "Wi-Fi=-Inf", "Wi-Fi=0", "Wi-Fi=-1", "Wi-Fi=x"} {
+		w := weightFlags{}
+		if err := w.Set(v); err == nil {
+			t.Errorf("-weight %q was accepted, want an error", v)
+		}
+	}
+	w := weightFlags{}
+	if err := w.Set("Wi-Fi=2.5"); err != nil || w["Wi-Fi"] != 2.5 {
+		t.Fatalf("-weight Wi-Fi=2.5: %v, %v", w, err)
+	}
+}
+
+func TestPhoneCoolFlagRejectsNaN(t *testing.T) {
+	for _, v := range []float64{math.NaN(), -1, math.Inf(1), engine.LimitMaxMbps * 2} {
+		if err := checkCoolRate(v); err == nil {
+			t.Errorf("-phone-cool %v was accepted", v)
+		}
+	}
+	for _, v := range []float64{0, 20, engine.LimitMaxMbps} {
+		if err := checkCoolRate(v); err != nil {
+			t.Errorf("-phone-cool %v: %v", v, err)
 		}
 	}
 }
