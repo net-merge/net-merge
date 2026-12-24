@@ -3,6 +3,13 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- Linux, GNOME: the tray menu and tooltip no longer show live speeds by default, because each update
+  made GNOME Shell reload the menu. Tick *Live speeds in menu* to get them back, which may make the
+  desktop lag.
+
 ## [0.4.7] - 2026-12-22
 
 ### Added
