@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- Internet Check with *Network's Own DNS* no longer marks a working connection as having no internet
+  when its DNS server is a program on your computer, such as AdGuard Home or dnscrypt-proxy (#146).
+
 ## [0.4.7] - 2026-12-22
 
 ### Added
