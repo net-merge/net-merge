@@ -73,6 +73,8 @@ type trayUI struct {
 	langItems                                        map[i18n.Lang]*menuItem
 	langClicks                                       chan i18n.Lang
 	speedItem                                        *menuItem // macOS and Windows, else nil
+	menuSpeedItem                                    *menuItem // GNOME, else nil
+	menuSpeeds                                       bool      // live speeds in the menu on GNOME
 	showSpeed                                        bool
 	lastSpeed                                        string
 	checkUpdates, updateShown                        atomic.Bool
@@ -165,6 +167,10 @@ func (u *trayUI) setupMenu() *menuItem {
 		u.speedItem = addMenuItemCheckbox(d.ShowSpeed, d.ShowSpeedTip, u.showSpeed)
 		setSymbol(u.speedItem, "speed")
 	}
+	u.menuSpeeds = settings.MenuSpeeds
+	if gnomeMenu {
+		u.menuSpeedItem = addMenuItemCheckbox(d.MenuSpeeds, "", u.menuSpeeds)
+	}
 	u.langItem = addMenuItem(d.Language, "")
 	u.langItems = map[i18n.Lang]*menuItem{}
 	for _, l := range i18n.All() {
@@ -222,6 +228,9 @@ func (u *trayUI) localizeStatic() {
 	if u.speedItem != nil {
 		u.speedItem.SetTitle(d.ShowSpeed)
 		u.speedItem.SetTooltip(d.ShowSpeedTip)
+	}
+	if u.menuSpeedItem != nil {
+		u.menuSpeedItem.SetTitle(d.MenuSpeeds)
 	}
 	u.langItem.SetTitle(d.Language)
 	for l, it := range u.langItems {
@@ -364,6 +373,20 @@ func (u *trayUI) onReady() {
 					u.speedItem.Uncheck()
 				}
 				u.showSpeed = on
+			case <-u.menuSpeedClicks():
+				on := !u.menuSpeedItem.Checked()
+				u.lastErr = ""
+				if err := u.saveSetting(func(s *state.Settings) { s.MenuSpeeds = on }); err != nil {
+					u.lastErr = "live speeds in menu: " + err.Error()
+					logx.Printf("error: %s\n", u.lastErr)
+					continue
+				}
+				if on {
+					u.menuSpeedItem.Check()
+				} else {
+					u.menuSpeedItem.Uncheck()
+				}
+				u.menuSpeeds = on
 			case latest := <-u.newRelease:
 				if u.checkUpdates.Load() { // not unticked meanwhile
 					u.showUpdate(latest)
@@ -531,7 +554,11 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 		if on {
 			symbol = "speed"
 		}
-		u.setHeader(fmt.Sprintf(i18n.S().HeaderFormat, state, mbps(down), mbps(up)), symbol)
+		header := state
+		if !u.quiet() {
+			header = fmt.Sprintf(i18n.S().HeaderFormat, state, mbps(down), mbps(up))
+		}
+		u.setHeader(header, symbol)
 	}
 
 	for i, r := range u.rows {
@@ -547,7 +574,11 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 		s := live[i]
 		u.setRowName(i, s.Name)
 		isp := u.providers.Get(s.Name)
-		txt := menuText(adapterRow(s, on, u.prefs.Aliases[s.Name], isp))
+		txt := adapterRow(s, on, u.prefs.Aliases[s.Name], isp)
+		if u.quiet() {
+			txt = withoutSpeeds(s, on, u.prefs.Aliases[s.Name], isp)
+		}
+		txt = menuText(txt)
 		if txt != u.lastRows[i] {
 			r.SetTitle(txt)
 			r.Show()
@@ -569,6 +600,9 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 		}
 	}
 	tip := trayTooltip(state, down, up, tipLive)
+	if u.quiet() {
+		tip = "net-merge: " + state
+	}
 	if tip != u.lastTip {
 		systray.SetTooltip(tip)
 		u.lastTip = tip
@@ -653,6 +687,12 @@ func adapterRow(s engine.SlotStats, on bool, alias, isp string) string {
 		txt += d.RowStateSep + i18n.State(s.State)
 	}
 	return txt
+}
+
+// withoutSpeeds is an adapter's row without the numbers that change every second.
+func withoutSpeeds(s engine.SlotStats, on bool, alias, isp string) string {
+	s.LinkIn, s.LinkOut, s.CoolMbps = 0, 0, 0
+	return strings.Replace(adapterRow(s, on, alias, isp), fmt.Sprintf("  ↓%s ↑%s", mbps(0), mbps(0)), "", 1)
 }
 
 // Windows 11 shows only the first 64 characters of a tray tooltip (measured: the text stopped mid-
@@ -813,6 +853,16 @@ func (u *trayUI) showCheck(s state.Settings) {
 }
 
 // saveSetting changes one saved tray choice and leaves the others as they are.
+func (u *trayUI) menuSpeedClicks() <-chan struct{} {
+	if u.menuSpeedItem == nil {
+		return nil
+	}
+	return u.menuSpeedItem.ClickedCh
+}
+
+// quiet is whether live numbers stay out of the menu and tooltip.
+func (u *trayUI) quiet() bool { return gnomeMenu && !u.menuSpeeds }
+
 func (u *trayUI) saveSetting(set func(*state.Settings)) error {
 	s, _ := state.LoadSettings(u.stateDir) // a broken file is replaced
 	set(&s)
