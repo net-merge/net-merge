@@ -63,6 +63,7 @@ type Dict struct {
 	CheckForUpdatesTip    string
 	ShowSpeed             string
 	ShowSpeedTip          string
+	MenuSpeeds            string
 	StartMerging          string
 	PauseMerging          string
 	VersionTip            string
@@ -206,6 +207,7 @@ var en = Dict{
 	CheckForUpdatesTip:    "Asks GitHub for the newest release number at start and every 6 hours.",
 	ShowSpeed:             "Show Speed",
 	ShowSpeedTip:          "Shows download and upload beside the icon: all connections while merging, the default one while paused.",
+	MenuSpeeds:            "Live speeds in menu (may make the desktop lag)",
 	StartMerging:          "Start Merging",
 	PauseMerging:          "Pause Merging",
 	VersionTip:            "The version of net-merge that is running (the same as net-merge version). Click to open the release page on GitHub.",
@@ -283,6 +285,7 @@ var zh = Dict{
 	CheckForUpdatesTip:    "启动时以及每 6 小时向 GitHub 查询最新版本号。",
 	ShowSpeed:             "显示速度",
 	ShowSpeedTip:          "在图标旁显示下载和上传速度：融合时为全部连接之和，暂停时为默认连接。",
+	MenuSpeeds:            "菜单中实时显示速度（可能导致桌面卡顿）",
 	StartMerging:          "开始融合",
 	PauseMerging:          "暂停融合",
 	VersionTip:            "当前运行的 net-merge 版本（与 net-merge version 相同）。点击打开 GitHub 发布页。",
@@ -360,6 +363,7 @@ var zht = Dict{
 	CheckForUpdatesTip:    "啟動時以及每 6 小時向 GitHub 查詢最新版本號。",
 	ShowSpeed:             "顯示速度",
 	ShowSpeedTip:          "在圖示旁顯示下載和上傳速度：融合時為全部連線之和，暫停時為預設連線。",
+	MenuSpeeds:            "選單中即時顯示速度（可能導致桌面卡頓）",
 	StartMerging:          "開始融合",
 	PauseMerging:          "暫停融合",
 	VersionTip:            "目前執行的 net-merge 版本（與 net-merge version 相同）。點擊開啟 GitHub 發布頁。",
@@ -437,6 +441,7 @@ var ja = Dict{
 	CheckForUpdatesTip:    "起動時と 6 時間ごとに GitHub から最新リリース番号を確認します。",
 	ShowSpeed:             "速度を表示",
 	ShowSpeedTip:          "アイコンの横にダウンロード/アップロード速度を表示します。融合中は全回線の合計、一時停止中は既定回線の値です。",
+	MenuSpeeds:            "メニューに速度をリアルタイム表示（デスクトップが重くなる場合あり）",
 	StartMerging:          "融合を開始",
 	PauseMerging:          "融合を一時停止",
 	VersionTip:            "現在実行中の net-merge のバージョン（net-merge version と同じ）。クリックすると GitHub のリリースページを開きます。",
@@ -514,6 +519,7 @@ var fr = Dict{
 	CheckForUpdatesTip:    "Interroge GitHub pour le dernier numéro de version au démarrage et toutes les 6 heures.",
 	ShowSpeed:             "Afficher la vitesse",
 	ShowSpeedTip:          "Affiche la vitesse de téléchargement et d'envoi à côté de l'icône : toutes les connexions en fusion, la connexion par défaut en pause.",
+	MenuSpeeds:            "Vitesses en direct dans le menu (peut ralentir le bureau)",
 	StartMerging:          "Démarrer la fusion",
 	PauseMerging:          "Suspendre la fusion",
 	VersionTip:            "La version de net-merge en cours (identique à net-merge version). Cliquez pour ouvrir la page de release sur GitHub.",
@@ -591,6 +597,7 @@ var de = Dict{
 	CheckForUpdatesTip:    "Fragt GitHub nach der neuesten Release-Nummer beim Start und alle 6 Stunden.",
 	ShowSpeed:             "Geschwindigkeit anzeigen",
 	ShowSpeedTip:          "Zeigt Download- und Upload-Geschwindigkeit neben dem Icon: alle Verbindungen während der Fusion, die Standardverbindung bei Pause.",
+	MenuSpeeds:            "Live-Geschwindigkeit im Menü (kann den Desktop verlangsamen)",
 	StartMerging:          "Fusion starten",
 	PauseMerging:          "Fusion pausieren",
 	VersionTip:            "Die laufende net-merge-Version (gleich wie net-merge version). Klicken Sie, um die Release-Seite auf GitHub zu öffnen.",
@@ -668,6 +675,7 @@ var es = Dict{
 	CheckForUpdatesTip:    "Pregunta a GitHub por el número de versión más reciente al inicio y cada 6 horas.",
 	ShowSpeed:             "Mostrar velocidad",
 	ShowSpeedTip:          "Muestra la velocidad de descarga y carga junto al icono: todas las conexiones mientras fusiona, la predeterminada mientras está pausado.",
+	MenuSpeeds:            "Velocidad en vivo en el menú (puede ralentizar el escritorio)",
 	StartMerging:          "Iniciar fusión",
 	PauseMerging:          "Pausar fusión",
 	VersionTip:            "La versión de net-merge en ejecución (igual que net-merge version). Haz clic para abrir la página de release en GitHub.",
