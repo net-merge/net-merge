@@ -3,6 +3,14 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- **Windows: an adapter could stay on "no internet" until you turned merging off and on.** If Windows was
+  not ready when net-merge checked an adapter's settings (for example right after sign-in), the check was
+  never repeated. It now tries again after 5 seconds, then less and less often, about every 5 minutes at the slowest.
+  Turning merging off also no longer waits for one of the later background checks to finish (#144).
+
 ## [0.4.7] - 2026-12-22
 
 ### Added
