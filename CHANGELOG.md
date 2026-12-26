@@ -3,6 +3,11 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- IPv6-only adapters now show their IPv6 status (`checking`, `no internet`) in tray menu rows and include `(no net)` in the tray tooltip instead of showing `-` (part of #145).
+
 ## [0.4.7] - 2026-12-22
 
 ### Added
