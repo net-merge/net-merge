@@ -73,6 +73,7 @@ var (
 
 const (
 	wmDestroy      = 0x0002
+	wmClose        = 0x0010
 	wmActivate     = 0x0006
 	wmPaint        = 0x000F
 	wmEraseBkgnd   = 0x0014
@@ -566,11 +567,10 @@ func moveWindow(l *level, flags uintptr) {
 }
 
 func (l *level) resizeSurfaces() {
-	if l.frame != nil && l.frame.w == l.w && l.frame.h == l.h {
-		return
+	if l.frame == nil || l.frame.w != l.w || l.frame.h != l.h {
+		l.frame.free()
+		l.frame = newDIB(l.w, l.h)
 	}
-	l.frame.free()
-	l.frame = newDIB(l.w, l.h)
 	if l.back != nil {
 		l.backPix = make([]byte, l.w*l.h*4)
 		l.back.paint(l.backPix, l.x, l.y, l.w, l.h)
@@ -790,8 +790,12 @@ func fadeTick(l *level) {
 // refresh shows changes to the items in the open menus. A menu grows to fit its live numbers but does
 // not shrink while open, so the rows stay under the pointer.
 func refresh() {
-	for depth, l := range levels {
+	for depth := 0; depth < len(levels); depth++ { // closeAbove shortens levels
+		l := levels[depth]
 		relayout(depth, l)
+		if l.subFor != nil && rowOf(l, l.subFor) < 0 {
+			closeAbove(depth) // the row its submenu belongs to has gone
+		}
 		startFade(l) // the hot row may have gone
 		invalidate(l)
 	}
@@ -812,17 +816,22 @@ func relayout(depth int, l *level) {
 			l.hot = i
 		}
 	}
-	if w == l.w && h == l.h {
-		return
-	}
-	l.w, l.h = w, h
 	var x, y int
-	if depth == 0 && menuSide != sideTop {
+	if depth > 0 { // beside its row, which may have moved
+		parent := levels[depth-1]
+		if i := rowOf(parent, parent.subFor); i >= 0 {
+			l.rowTopInPar = parent.rows[i].y
+		}
+		x, y = placeSub(parent.bounds(), l.rowTopInPar, w, h, menuDPI, menuWork)
+	} else if menuSide != sideTop {
 		x, y = clampInto(l.x, wasBottom-h, w, h, menuWork) // keep its edge at the taskbar
 	} else {
 		x, y = clampInto(l.x, l.y, w, h, menuWork)
 	}
-	l.x, l.y = x, y
+	if x == l.x && y == l.y && w == l.w && h == l.h {
+		return
+	}
+	l.x, l.y, l.w, l.h = x, y, w, h
 	l.resizeSurfaces()
 	moveWindow(l, swpNoCopyBits)
 }
@@ -1183,6 +1192,9 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 				}
 			}
 		}
+		return 0
+	case wmClose: // Alt+F4: without this Windows destroys the window and levels keeps a dead one
+		dismiss()
 		return 0
 	case wmDestroy:
 		return 0

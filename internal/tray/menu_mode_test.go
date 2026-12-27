@@ -24,8 +24,8 @@ func TestNativeMenuIsUsedForScreenReadersAndHighContrast(t *testing.T) {
 	}
 }
 
-// The decision is read again and again; the tray is only told when it changes, so the click handlers are
-// not rewritten every second.
+// The decision is read again and again; the tray is only told when it changes, so nothing is
+// set again every second.
 func TestMenuSwitcherActsOnlyOnChange(t *testing.T) {
 	var calls []bool
 	s := &menuSwitcher{apply: func(native bool) { calls = append(calls, native) }}

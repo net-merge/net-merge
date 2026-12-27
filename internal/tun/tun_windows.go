@@ -1,6 +1,7 @@
 package tun
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/netip"
@@ -147,83 +148,176 @@ func hasAddr(ifc *net.Interface, ip string) bool {
 // capture is on, both are turned off on the adapters we use, and put back on off, or on the next
 // start after a crash (the file below remembers them).
 var strongHost struct {
-	mu      sync.Mutex
+	mu     sync.Mutex // guards cancel only, so a stop never waits for it
+	cancel context.CancelFunc
+
+	work    sync.Mutex // held for a whole sync, so a stop puts back everything that sync changed
 	checked map[int]bool
-	restore []string // "family index weakhostsend=X forwarding=Y", to put back
-	stop    chan struct{}
+	restore []string        // "family index weakhostsend=X forwarding=Y", to put back
+	warned  map[string]bool // a failing check is repeated, its warning is logged once
+
+	tried   map[int]bool  // asked about at least once
+	wait    time.Duration // from the last failed check to the next, 0 after one that did not fail
+	retryAt time.Time
 }
 
 var strongHostFile = filepath.Join(os.TempDir(), "net-merge-weakhost.txt")
 
+// Every check starts a PowerShell, so one that keeps failing is repeated less and less often.
+const (
+	strongHostRetryMin = 5 * time.Second
+	strongHostRetryMax = 5 * time.Minute
+)
+
+// What touches Windows, and the clock, replaced in tests.
+var (
+	strongHostNow  = time.Now
+	strongHostNics = func() []nics.Nic {
+		found, _ := nics.DiscoverNics(nil, nil)
+		return found
+	}
+	queryWeakHost = queryWeakHostPS
+	setWeakHost   = func(fam, idx, weakHostSend, forwarding string) error {
+		return run("netsh", "interface", fam, "set", "interface", "interface="+idx, weakHostSend, forwarding, "store=active")
+	}
+)
+
 func startStrongHost(tunIdx int) {
-	stop := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
 	strongHost.mu.Lock()
-	strongHost.checked, strongHost.restore, strongHost.stop = map[int]bool{tunIdx: true}, nil, stop
+	strongHost.cancel = cancel
 	strongHost.mu.Unlock()
-	syncStrongHost(stop)
+	strongHost.work.Lock()
+	strongHost.checked, strongHost.restore, strongHost.warned = map[int]bool{tunIdx: true}, nil, map[string]bool{}
+	strongHost.tried, strongHost.wait, strongHost.retryAt = map[int]bool{}, 0, time.Time{}
+	strongHost.work.Unlock()
+	syncStrongHost(ctx)
 	go func() {
-		t := time.NewTicker(5 * time.Second) // a tether plugged in later
+		t := time.NewTicker(5 * time.Second) // a tether plugged in later, or a retry that is due
 		defer t.Stop()
 		for {
 			select {
-			case <-stop:
+			case <-ctx.Done():
 				return
 			case <-t.C:
-				syncStrongHost(stop)
+				syncStrongHost(ctx)
 			}
 		}
 	}()
 }
 
-func syncStrongHost(stop chan struct{}) {
-	found, _ := nics.DiscoverNics(nil, nil)
-	strongHost.mu.Lock()
-	defer strongHost.mu.Unlock()
-	if strongHost.stop != stop {
+// syncStrongHost turns the settings off on adapters not checked yet. An adapter only counts as checked
+// once Windows reported its settings and accepted the change, so one that failed is tried again,
+// after 5 seconds, then 10, 20 and so on up to 5 minutes. An adapter not tried yet is checked at once.
+func syncStrongHost(ctx context.Context) {
+	found := strongHostNics()
+	strongHost.work.Lock()
+	defer strongHost.work.Unlock()
+	if ctx.Err() != nil {
 		return // capture was switched off meanwhile
 	}
 	var idx []string
+	fresh := false
 	for _, n := range found {
 		if !strongHost.checked[n.Index] {
-			strongHost.checked[n.Index] = true
 			idx = append(idx, strconv.Itoa(n.Index))
+			fresh = fresh || !strongHost.tried[n.Index]
+			strongHost.tried[n.Index] = true
 		}
 	}
-	if len(idx) == 0 {
+	if fresh {
+		strongHost.wait = 0
+	} else if len(idx) == 0 || strongHostNow().Before(strongHost.retryAt) {
 		return
 	}
-	// Get-NetIPInterface prints enum names, which unlike netsh's output are not translated.
-	// HideWindow: without it, every new adapter flashes a PowerShell console (#10).
-	ps := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
-		"Get-NetIPInterface -InterfaceIndex "+strings.Join(idx, ",")+" -ErrorAction SilentlyContinue | "+
-			"Where-Object { $_.WeakHostSend -eq 'Enabled' -or $_.Forwarding -eq 'Enabled' } | "+
-			"ForEach-Object { '{0} {1} {2} {3}' -f $_.AddressFamily, $_.InterfaceIndex, $_.WeakHostSend, $_.Forwarding }")
-	ps.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	out, err := ps.Output()
+	// On an error, still use what was printed: one adapter unplugged meanwhile fails the whole command.
+	out, err := queryWeakHost(ctx, idx)
+	if ctx.Err() != nil {
+		return
+	}
 	if err != nil {
-		logx.Printf("warning: could not check the adapters' weak host setting: %v\n", err)
-		return
+		warnStrongHost("warning: could not check the adapters' weak host setting: %v\n", err)
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	seen, failed := map[int]map[string]bool{}, map[int]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := strings.Fields(line) // IPv4 14 Enabled Disabled
 		if len(f) != 4 {
 			continue
 		}
 		fam := strings.ToLower(f[0])
-		if fam != "ipv4" && fam != "ipv6" {
+		n, err := strconv.Atoi(f[1])
+		if err != nil || (fam != "ipv4" && fam != "ipv6") {
 			continue
 		}
-		if err := run("netsh", "interface", fam, "set", "interface", "interface="+f[1],
-			"weakhostsend=disabled", "forwarding=disabled", "store=active"); err != nil {
-			logx.Printf("warning: %v\n", err)
+		if seen[n] == nil {
+			seen[n] = map[string]bool{}
+		}
+		seen[n][fam] = true
+		weak, fwd := strings.ToLower(f[2]), strings.ToLower(f[3])
+		if weak != "enabled" && fwd != "enabled" {
 			continue
 		}
-		strongHost.restore = append(strongHost.restore, fmt.Sprintf("%s %s weakhostsend=%s forwarding=%s",
-			fam, f[1], strings.ToLower(f[2]), strings.ToLower(f[3])))
+		if ctx.Err() != nil {
+			return // stopStrongHost is waiting to put back what was changed so far
+		}
+		noteRestore(fam, f[1], weak, fwd)
+		if err := setWeakHost(fam, f[1], "weakhostsend=disabled", "forwarding=disabled"); err != nil {
+			warnStrongHost("warning: %v\n", err)
+			failed[n] = true
+			continue
+		}
 		logx.Printf("note: turned off weak host send and forwarding on adapter %s (%s) while merging; "+
 			"Windows ignores pinned connections there. Sharing its connection (Mobile Hotspot) pauses until net-merge is off.\n", f[1], f[0])
 	}
+	for n, fams := range seen {
+		// After an error a line can be missing, so then only both families together are the full answer.
+		if !failed[n] && (err == nil || len(fams) == 2) {
+			strongHost.checked[n] = true
+		}
+	}
+	for _, n := range found {
+		if !strongHost.checked[n.Index] {
+			strongHost.wait = min(max(2*strongHost.wait, strongHostRetryMin), strongHostRetryMax)
+			strongHost.retryAt = strongHostNow().Add(strongHost.wait)
+			return
+		}
+	}
+	strongHost.wait = 0
+}
+
+// queryWeakHostPS returns a line "family index weakhostsend forwarding" for every IP interface of the
+// adapters in idx. Cancelling ctx ends it at once: it only reads.
+func queryWeakHostPS(ctx context.Context, idx []string) (string, error) {
+	// Get-NetIPInterface prints enum names, which unlike netsh's output are not translated.
+	// HideWindow: without it, every new adapter flashes a PowerShell console (#10).
+	ps := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command",
+		"Get-NetIPInterface -InterfaceIndex "+strings.Join(idx, ",")+" -ErrorAction SilentlyContinue | "+
+			"ForEach-Object { '{0} {1} {2} {3}' -f $_.AddressFamily, $_.InterfaceIndex, $_.WeakHostSend, $_.Forwarding }")
+	ps.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	ps.WaitDelay = time.Second // don't wait for a child of it that still has the output open
+	out, err := ps.Output()
+	return string(out), err
+}
+
+// noteRestore remembers an interface's settings before they are changed, so a crash or a netsh that
+// fails halfway cannot lose them. The first note stays: a retry may see settings we already changed.
+func noteRestore(fam, idx, weak, fwd string) {
+	key := fam + " " + idx + " "
+	for _, l := range strongHost.restore {
+		if strings.HasPrefix(l, key) {
+			return
+		}
+	}
+	strongHost.restore = append(strongHost.restore, key+"weakhostsend="+weak+" forwarding="+fwd)
 	writeStrongHostFile([]byte(strings.Join(strongHost.restore, "\n")))
+}
+
+func warnStrongHost(format string, a ...any) {
+	msg := fmt.Sprintf(format, a...)
+	if !strongHost.warned[msg] {
+		strongHost.warned[msg] = true
+		logx.Printf("%s", msg)
+	}
 }
 
 // writeStrongHostFile notes what to put back after a crash. The file sits in the Temp folder, where a
@@ -251,13 +345,18 @@ func writeStrongHostFile(b []byte) {
 	}
 }
 
+// stopStrongHost ends a repeated sync that is still running (at most one netsh call is waited for) and
+// puts everything back. The first sync is not cut short: Tun.On runs it holding Tun.mu, so an Off
+// waits for On before it gets here.
 func stopStrongHost() {
 	strongHost.mu.Lock()
-	defer strongHost.mu.Unlock()
-	if strongHost.stop != nil {
-		close(strongHost.stop)
-		strongHost.stop = nil
+	if strongHost.cancel != nil {
+		strongHost.cancel()
+		strongHost.cancel = nil
 	}
+	strongHost.mu.Unlock()
+	strongHost.work.Lock()
+	defer strongHost.work.Unlock()
 	putBack(strongHost.restore)
 	strongHost.restore = nil
 	os.Remove(strongHostFile)
@@ -281,7 +380,7 @@ func putBack(lines []string) {
 	for _, l := range lines {
 		f := strings.Fields(l) // ipv4 14 weakhostsend=enabled forwarding=disabled
 		if len(f) == 4 && restoreLine.MatchString(strings.Join(f, " ")) {
-			run("netsh", "interface", f[0], "set", "interface", "interface="+f[1], f[2], f[3], "store=active")
+			setWeakHost(f[0], f[1], f[2], f[3])
 		}
 	}
 }

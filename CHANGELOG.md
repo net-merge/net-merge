@@ -3,6 +3,36 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [0.4.8] - 2026-12-27
+
+### Changed
+- **Windows: Show Speed is now readable text on the taskbar**, upload over download, left of the
+  notification area, in place of the tiny second icon. The icon is still used where the text does not
+  fit, such as a taskbar at the side of the screen.
+
+### Fixed
+- **Auto-Pause stays off after a restart** once you untick it. Thanks @tuandinh0801 (#151, #152).
+- **Windows: an adapter could stay on "no internet" until you turned merging off and on**, if Windows
+  was not ready when net-merge checked its settings, for example right after sign-in. The check is now
+  repeated until it works. Thanks @animatorluffy (#144, #149).
+- **Linux, GNOME: the open tray no longer slows the desktop.** Live speeds in the menu and tooltip made
+  GNOME Shell reload the menu every second, so they are off there. Tick *Live Speeds In Menu* to get
+  them back. Thanks @Abishek-V14 (#140, #141).
+- An adapter without internet no longer upsets how traffic is shared between the working ones. Thanks
+  @lvhaojie456 (#138).
+- Internet Check with *Network's Own DNS* no longer marks a working connection as having no internet
+  when its DNS server is a program on your computer, such as AdGuard Home or dnscrypt-proxy. Thanks
+  @peteti-avinash (#146, #147).
+- Internet Check with *Microsoft + Apple*, or with only IPv4 DNS servers of your own, no longer checks
+  IPv6 against the Cloudflare and Google addresses you chose it to avoid (#146).
+- IPv6-only adapters show their real state in the tray instead of `-`. Thanks @tuandinh0801 (#145, #150).
+- Windows: switching high contrast or a screen reader on or off while you click the tray icon is safe
+  now (#145).
+- `-weight` refuses `NaN` and `Inf`, and `-phone-cool` refuses `NaN`. Thanks @Branson404 (#139).
+- Windows 11 menu (#143): Alt+F4 closes it properly, so the next click on the icon opens it again. A
+  submenu closes when its connection disappears, and stays beside its row when the menu grows. Two rare
+  crashes while drawing text are fixed.
+
 ## [0.4.7] - 2026-12-22
 
 ### Added

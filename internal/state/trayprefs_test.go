@@ -25,11 +25,22 @@ func TestAliasesAndOptInSurviveReload(t *testing.T) {
 	if err != nil || p.LookupISP || p.Aliases["Ethernet 5"] != "خط البيت" {
 		t.Fatalf("lost preferences: %+v %v", p, err)
 	}
+	if p.AutoPause != nil {
+		t.Fatalf("unset autoPause should stay nil for older files: %v", *p.AutoPause)
+	}
+	off := false
+	if _, err := UpdateTrayPreferences(dir, func(p *TrayPreferences) { p.AutoPause = &off }); err != nil {
+		t.Fatal(err)
+	}
+	p, err = LoadTrayPreferences(dir)
+	if err != nil || p.AutoPause == nil || *p.AutoPause {
+		t.Fatalf("autoPause=false did not survive reload: %+v %v", p, err)
+	}
 	if err := SetAlias(dir, "Ethernet 5", ""); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = LoadTrayPreferences(dir)
-	if p.LookupISP || len(p.Aliases) != 0 {
+	if p.LookupISP || p.AutoPause == nil || *p.AutoPause || len(p.Aliases) != 0 {
 		t.Fatalf("removing an alias changed another preference: %+v", p)
 	}
 	if filepath.Dir(TrayPreferencesPath(dir)) != filepath.Dir(LimitsPath(dir)) {

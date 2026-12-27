@@ -41,6 +41,34 @@ func TestAdapterRowKeepsLiveDetailsWithAliasAndISP(t *testing.T) {
 	}
 }
 
+func TestAdapterRowAndTooltipIPv6OnlyState(t *testing.T) {
+	noNet := engine.SlotStats{Name: "Ethernet 6", State: "-", State6: "no internet"}
+	if got := adapterRow(noNet, true, "", ""); !strings.Contains(got, "no internet") {
+		t.Errorf("IPv6-only no-internet row missing state: %q", got)
+	}
+	if got := trayTooltip("Merging", 0, 0, []engine.SlotStats{noNet}); !strings.Contains(got, "(no net)") {
+		t.Errorf("IPv6-only no-internet tooltip missing (no net): %q", got)
+	}
+
+	checking := engine.SlotStats{Name: "Ethernet 6", State: "-", State6: "checking"}
+	if got := adapterRow(checking, true, "", ""); !strings.Contains(got, "checking") {
+		t.Errorf("IPv6-only checking row missing state: %q", got)
+	}
+
+	up := engine.SlotStats{Name: "Ethernet 6", State: "-", State6: "up"}
+	if got := adapterRow(up, true, "", ""); strings.Contains(got, " -") || strings.Contains(got, "no internet") {
+		t.Errorf("IPv6-only up row should not show fallback state: %q", got)
+	}
+	if got := trayTooltip("Merging", 0, 0, []engine.SlotStats{up}); strings.Contains(got, "(no net)") {
+		t.Errorf("IPv6-only up tooltip should not show (no net): %q", got)
+	}
+
+	unset := engine.SlotStats{Name: "Ethernet 7", State: "-", State6: ""}
+	if got := adapterRow(unset, true, "", ""); !strings.HasSuffix(got, "-") {
+		t.Errorf("dual-unset row should keep '-': %q", got)
+	}
+}
+
 // The Windows 11 menu's render test (internal/winmenu/render_full_windows_test.go) draws these exact
 // rows. If adapterRow changes, change them there too, so the pictures show what the tray shows.
 func TestAdapterRowsAsTheWindowsMenuShowsThem(t *testing.T) {

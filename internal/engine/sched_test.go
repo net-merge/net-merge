@@ -837,3 +837,65 @@ func TestGameModeKeepsTheGameOnItsLink(t *testing.T) {
 		t.Fatal("without Game Mode the sockets must spread as before")
 	}
 }
+
+func TestDownAdapterDoesNotBreakAutoWeights(t *testing.T) {
+	t.Run("unmeasured down adapter does not disable auto-weights or defeat cap", func(t *testing.T) {
+		s := NewScheduler([]nics.Nic{
+			nic("fast", "10.0.0.1", 1),
+			nic("slow", "10.0.0.2", 1),
+			nic("dead", "10.0.0.3", 1),
+		})
+		s.SetAuto(true)
+		fast, slow, dead := s.slots[0], s.slots[1], s.slots[2]
+		s.SetState(fast, Fam4, true)
+		s.SetState(slow, Fam4, true)
+		s.SetState(dead, Fam4, false) // no internet: tier 2, receives no flows
+
+		fast.bytesIn[Fam4].Add(100 * bytesPerMbit) // 100 Mbit/s
+		slow.bytesIn[Fam4].Add(10 * bytesPerMbit)  // 10 Mbit/s
+		s.Tick(time.Second)
+
+		if got := slow.weight[Fam4] / fast.weight[Fam4]; got > minWeight+0.01 {
+			t.Fatalf("down adapter forced equal weights: fast=%.2f slow=%.2f (ratio %.2f)",
+				fast.weight[Fam4], slow.weight[Fam4], got)
+		}
+
+		// A 1 Mbit/s cap on slow must keep its low weight (~0.05), not jump to 1.0.
+		s.SetLimit("slow", 1)
+		s.Tick(time.Second)
+		if slow.weight[Fam4] > 0.1 {
+			t.Fatalf("down adapter defeated speed cap weight: slow weight=%.2f, want <= 0.1", slow.weight[Fam4])
+		}
+	})
+
+	t.Run("previously fast down adapter does not poison maxPeak", func(t *testing.T) {
+		s := NewScheduler([]nics.Nic{
+			nic("gig", "10.0.0.1", 1),
+			nic("wifi", "10.0.0.2", 1),
+			nic("phone", "10.0.0.3", 1),
+		})
+		s.SetAuto(true)
+		gig, wifi, phone := s.slots[0], s.slots[1], s.slots[2]
+		for _, sl := range s.slots {
+			s.SetState(sl, Fam4, true)
+		}
+		gig.bytesIn[Fam4].Add(1000 * bytesPerMbit)
+		wifi.bytesIn[Fam4].Add(100 * bytesPerMbit)
+		phone.bytesIn[Fam4].Add(50 * bytesPerMbit)
+		s.Tick(time.Second)
+
+		// gig loses internet (traffic stops, then probe marks it stateDown);
+		// wifi (100 Mbit/s) and phone (50 Mbit/s) must re-normalize to 1.0 vs 0.5.
+		s.Tick(time.Second)
+		s.SetState(gig, Fam4, false)
+		if gig.state[Fam4] != stateDown {
+			t.Fatalf("gig state = %v, want stateDown", gig.state[Fam4])
+		}
+		s.Tick(time.Second)
+
+		if math.Abs(wifi.weight[Fam4]-1.0) > 0.01 || math.Abs(phone.weight[Fam4]-0.5) > 0.01 {
+			t.Fatalf("down gigabit link poisoned remaining weights: wifi=%.2f phone=%.2f, want 1.00/0.50",
+				wifi.weight[Fam4], phone.weight[Fam4])
+		}
+	})
+}
