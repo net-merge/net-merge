@@ -18,6 +18,9 @@ func TestSpeedBarText(t *testing.T) {
 			t.Errorf("dpi %d: widths %d and %d, the size before %d", dpi, a.width, b.width, last)
 		}
 		last = a.width
+		if a.lines != [2]string{"↑: 7.0 Mb/s", "↓: 126 Mb/s"} {
+			t.Errorf("dpi %d: lines %q", dpi, a.lines)
+		}
 		h := 48 * dpi / 96
 		ink := speedInk(false, true) // amber
 		pix, bmp, old := a.draw(a.width, h, ink)

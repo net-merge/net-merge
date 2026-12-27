@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The speed as text on the taskbar, left of the notification area: "↓126  ↑7.0", as NetSpeedMonitor had it.
+// The speed as text on the taskbar, left of the notification area, upload over download as TrafficMonitor has it.
 // Windows 11 has no toolbars in the taskbar any more, so this is a small see-through window over it. The
 // taskbar owns the window, which keeps it just above the taskbar and lets it go under a full-screen app
 // together with the taskbar. Clicks pass through it.
@@ -146,7 +146,7 @@ func (b *speedBar) update(w speedState) bool {
 	}
 	dark := taskbarIsDark()
 	if key := fmt.Sprint(w, dark, dpi, at); key != b.shown {
-		if !text.show(b.hwnd, at, speedInk(w.merging, dark)) {
+		if !text.show(b.hwnd, at, speedInk(true, dark)) {
 			b.remove()
 			return false
 		}
@@ -170,39 +170,26 @@ func (b *speedBar) remove() {
 	*b = speedBar{}
 }
 
-// barText is the two speeds measured in the taskbar's font. Each keeps the room of three digits, so the
-// text does not jump about as the numbers change.
+// barText is the two speeds measured in the taskbar's font, one line each. A line keeps the room of three
+// digits, so the text does not jump about as the numbers change.
 type barText struct {
 	dc, font, oldFont uintptr
-	runs              []barRun
-	width, height     int
-}
-
-type barRun struct {
-	s string
-	x int
+	lines             [2]string
+	width, height     int // height is one line's
 }
 
 func newBarText(down, up string, dpi int) *barText {
 	t := &barText{}
 	t.dc, _, _ = pCreateCompatDC.Call(0)
 	face, _ := windows.UTF16PtrFromString("Segoe UI")
-	const semibold, antialiased = 600, 4
-	t.font, _, _ = pCreateFont.Call(uintptr(int32(-speedBarFontDip*dpi/96)), 0, 0, 0, semibold, 0, 0, 0, 1, 0, 0, antialiased, 0, uintptr(unsafe.Pointer(face)))
+	const regular, antialiased = 400, 4
+	t.font, _, _ = pCreateFont.Call(uintptr(int32(-speedBarFontDip*dpi/96)), 0, 0, 0, regular, 0, 0, 0, 1, 0, 0, antialiased, 0, uintptr(unsafe.Pointer(face)))
 	t.oldFont, _, _ = pSelectObj.Call(t.dc, t.font)
-	slot, _ := t.measure("888")
-	arrow, _ := t.measure("↓")
-	x, space := 0, 4*dpi/96
-	for i, c := range []struct{ arrow, number string }{{"↓", down}, {"↑", up}} {
-		if i > 0 {
-			x += 2 * space
-		}
-		n, h := t.measure(c.number)
-		t.runs = append(t.runs, barRun{c.arrow, x}, barRun{c.number, x + arrow + space/2})
-		x += arrow + space/2 + max(slot, n)
-		t.height = max(t.height, h)
+	t.lines = [2]string{"↑: " + up + " Mb/s", "↓: " + down + " Mb/s"}
+	for _, l := range []string{"↑: 888 Mb/s", t.lines[0], t.lines[1]} {
+		w, h := t.measure(l)
+		t.width, t.height = max(t.width, w), max(t.height, h)
 	}
-	t.width = x
 	return t
 }
 
@@ -231,10 +218,11 @@ func (t *barText) draw(w, h int, ink color.NRGBA) (pix []byte, bmp, old uintptr)
 	}
 	old, _, _ = pSelectObj.Call(t.dc, bmp)
 	pSetTextColor.Call(t.dc, 0xFFFFFF)
-	pSetBkMode.Call(t.dc, 1) // TRANSPARENT
-	for _, r := range t.runs {
-		u := windows.StringToUTF16(r.s)
-		pTextOut.Call(t.dc, uintptr(r.x), uintptr((h-t.height)/2), uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1))
+	pSetBkMode.Call(t.dc, 1)    // TRANSPARENT
+	pitch := min(t.height, h/2) // closer together on a low taskbar
+	for i, l := range t.lines {
+		u := windows.StringToUTF16(l)
+		pTextOut.Call(t.dc, 0, uintptr(h/2+(i-1)*pitch), uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1))
 	}
 	pGdiFlushBar.Call()
 	pix = unsafe.Slice((*byte)(bits), w*h*4)
