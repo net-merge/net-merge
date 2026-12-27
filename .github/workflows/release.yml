@@ -1,12 +1,16 @@
 name: release
 # Push a tag like v0.2.0 to build the installer and portable zip and publish a GitHub release.
 # The release notes are that version's section of CHANGELOG.md; the run fails early if it's missing.
+# Run it by hand (workflow_dispatch) to try the Windows build and signing without releasing:
+# that signs with SignPath's test certificate and keeps dist/ as a workflow artifact.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
+  actions: read   # SignPath reads the job and downloads the artifact to sign
 
 jobs:
   release:
@@ -14,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Release notes from CHANGELOG.md
+        if: github.ref_type == 'tag'
         shell: pwsh
         run: scripts/release-notes.ps1 -Version ('${{ github.ref_name }}'.TrimStart('v')) -Out release-notes.md
       - uses: actions/setup-go@v5
@@ -21,12 +26,73 @@ jobs:
           go-version-file: go.mod
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
-      - name: Build installer
+      - name: Version
         shell: pwsh
         run: |
-          $version = '${{ github.ref_name }}'.TrimStart('v')
-          scripts/build.ps1 -Version $version -RepoUrl "${{ github.server_url }}/${{ github.repository }}"
+          $v = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { '0.0.0' }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      # Code signing by SignPath Foundation (README, "Code signing policy"). Two requests, because
+      # the installer packs the exes: sign the exes, build the installer from them, sign it.
+      # SignPath's artifact configuration signs every *.exe in the uploaded zip.
+      # A release-signing request waits for an approver to click Approve in SignPath.
+      - name: Build exes
+        shell: pwsh
+        run: scripts/build.ps1 -Version $env:VERSION -Step exes
+      - id: exes
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exes
+          path: |
+            dist/net-merge.exe
+            dist/net-merge-tray.exe
+      - name: Sign exes
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 673e3fe8-bac7-4e50-8779-0764b014dcdd
+          project-slug: net-merge
+          signing-policy-slug: ${{ github.ref_type == 'tag' && 'release-signing' || 'test-signing' }}
+          github-artifact-id: ${{ steps.exes.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Build installer and portable zip
+        shell: pwsh
+        run: |
+          Copy-Item signed/*.exe dist -Force
+          scripts/build.ps1 -Version $env:VERSION -Step package -RepoUrl "${{ github.server_url }}/${{ github.repository }}"
+      - id: installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: dist/net-merge-setup-*.exe
+      - name: Sign installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 673e3fe8-bac7-4e50-8779-0764b014dcdd
+          project-slug: net-merge
+          signing-policy-slug: ${{ github.ref_type == 'tag' && 'release-signing' || 'test-signing' }}
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Check signatures
+        shell: pwsh
+        run: |
+          Copy-Item signed/net-merge-setup-*.exe dist -Force
+          Expand-Archive dist/net-merge-*-portable.zip portable-check
+          Get-ChildItem dist/*.exe, portable-check/*.exe | Get-AuthenticodeSignature | ForEach-Object {
+            if (-not $_.SignerCertificate) { throw "$($_.Path) is not signed" }
+            '{0}  {1}  {2}' -f (Split-Path $_.Path -Leaf), $_.Status, $_.SignerCertificate.Subject
+          }
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-signed
+          path: dist/*
+
       - name: Publish release
+        if: github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,6 +112,7 @@ jobs:
   # .rpm, .apk and an Arch package. Pure Go, so no cgo and no cross-compiler: one runner builds them all.
   linux:
     needs: release
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -131,6 +198,7 @@ jobs:
   # Adds the macOS build to the release the Windows job creates.
   macos:
     needs: release
+    if: github.ref_type == 'tag'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
