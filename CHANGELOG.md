@@ -11,6 +11,8 @@ entry here before pushing a version tag.
 - Windows 11 menu (#143): Alt+F4 closes it properly, so the next click on the icon opens it again. A
   submenu closes when its connection disappears, and stays beside its row when the menu grows. Two rare
   crashes while drawing text are fixed.
+- Adapters with no internet no longer reset automatic link weights to equal or hold down the weights
+  of working adapters.
 
 ## [0.4.7] - 2026-12-22
 
