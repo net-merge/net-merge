@@ -15,7 +15,8 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// The speed icon is a second notification-area icon, beside the app's. It is not systray's: systray.SetIcon
+// The speed is text on the taskbar (speedbar_windows.go). Where that can't go, such as a taskbar at the side
+// of the screen, it is the speed icon: a second notification-area icon, beside the app's. It is not systray's: systray.SetIcon
 // writes every new image to a temporary file and keeps a handle for each one, and this icon changes every
 // few seconds. This icon is ours: one hidden window on its own thread owns it, and each picture is an HICON
 // that is destroyed as soon as the next one has replaced it, so a day of updates costs no handles.
@@ -124,11 +125,12 @@ type speedIcon struct {
 	hicon uintptr // the picture the notification area has now
 	added bool    // whether the notification area has our icon
 	shown string  // what that picture is of, so an unchanged icon is not drawn again
+	bar   speedBar
 }
 
 var speed = &speedIcon{}
 
-// setTraySpeed shows the speed in a second tray icon beside the app's; an empty down removes it. merging
+// setTraySpeed shows the speed on the taskbar; an empty down removes it. merging
 // picks the colours.
 func setTraySpeed(down, up string, merging bool) {
 	speed.set(speedState{shown: down != "", down: down, up: up, merging: merging})
@@ -172,6 +174,9 @@ func (s *speedIcon) start() bool {
 
 func (s *speedIcon) loop(ready chan struct{}) {
 	runtime.LockOSThread() // a window belongs to the thread that made it
+	if pSetThreadDpiContext.Find() == nil {
+		pSetThreadDpiContext.Call(^uintptr(3)) // per monitor, v2: real pixels, so the text is sharp and in place
+	}
 	signal := sync.OnceFunc(func() { close(ready) })
 	defer signal() // start waits for this, whether or not the window could be made
 	className, _ := windows.UTF16PtrFromString("NetMergeSpeedIcon")
@@ -214,6 +219,9 @@ func speedWndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		s.added = false
 		s.apply()
 		return 0
+	case message == wmTimer && wParam == timerSpeedBar:
+		s.apply() // the taskbar may have moved, hidden or grown
+		return 0
 	case message == wmSettingChange, message == wmThemeChanged, message == wmDisplayChange:
 		s.apply() // the taskbar's colours or the scale may have changed: draw it again if so
 	case message == wmEndSession && wParam != 0, message == wmDestroy:
@@ -230,6 +238,11 @@ func (s *speedIcon) apply() {
 	s.mu.Unlock()
 	if !w.shown {
 		s.remove()
+		return
+	}
+	pSetTimer.Call(s.hwnd.Load(), timerSpeedBar, speedBarEvery, 0)
+	if speedBarUpdate(&s.bar, w) {
+		s.removeIcon()
 		return
 	}
 	dark, size := taskbarIsDark(), trayIconSize()
@@ -260,8 +273,15 @@ func (s *speedIcon) apply() {
 	}
 }
 
-// remove takes the icon out of the notification area and frees its picture.
+// remove takes the speed off the taskbar, in either form.
 func (s *speedIcon) remove() {
+	pKillTimer.Call(s.hwnd.Load(), timerSpeedBar)
+	s.bar.remove()
+	s.removeIcon()
+}
+
+// removeIcon takes the icon out of the notification area and frees its picture.
+func (s *speedIcon) removeIcon() {
 	if s.added {
 		nid := s.notifyData(0, "")
 		shellNotify(nimDelete, &nid)

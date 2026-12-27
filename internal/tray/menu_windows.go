@@ -118,7 +118,6 @@ const (
 )
 
 var (
-	pFindWindowEx             = user32.NewProc("FindWindowExW")
 	pGetWindowThreadProcessID = user32.NewProc("GetWindowThreadProcessId")
 	pGetWindowLongPtr         = user32.NewProc("GetWindowLongPtrW")
 	pSetWindowLongPtr         = user32.NewProc("SetWindowLongPtrW")

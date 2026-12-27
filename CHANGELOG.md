@@ -5,6 +5,11 @@ entry here before pushing a version tag.
 
 ## [Unreleased]
 
+### Changed
+- **Windows: Show Speed is now readable text on the taskbar**, `↓126  ↑7.0` side by side, left of the
+  notification area, in place of the tiny second icon. The icon is still used where the text does not
+  fit, such as a taskbar at the side of the screen.
+
 ### Fixed
 - **Auto-Pause stays off after a restart** once you untick it. Thanks @tuandinh0801 (#151, #152).
 - **Windows: an adapter could stay on "no internet" until you turned merging off and on**, if Windows

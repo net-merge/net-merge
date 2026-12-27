@@ -39,6 +39,8 @@ func TestSpeedIconLive(t *testing.T) {
 		t.Skip("no taskbar: Explorer is not running")
 	}
 	flush := func() { speed.send() }
+	speedBarUpdate = func(*speedBar, speedState) bool { return false } // the icon is only the fallback
+	defer func() { speedBarUpdate = (*speedBar).update }()
 
 	setTraySpeed("126", "10", true)
 	flush()
@@ -121,4 +123,42 @@ func TestSpeedIconLive(t *testing.T) {
 		t.Errorf("handles after removing the icon: GDI %d -> %d, USER %d -> %d", gdi0, gdi2, user0, user2)
 	}
 	fmt.Println("speed icon live test finished")
+}
+
+// The speed as text on the real taskbar: it stands left of the notification area, thousands of updates
+// leave no handles behind, and removing it takes the window away.
+func TestSpeedBarLive(t *testing.T) {
+	cls, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
+	taskbar, _, _ := pFindWindow.Call(uintptr(unsafe.Pointer(cls)), 0)
+	if taskbar == 0 {
+		t.Skip("no taskbar: Explorer is not running")
+	}
+	setTraySpeed("126", "7.0", true)
+	speed.send()
+	hwnd := speed.bar.hwnd // the icon's thread is idle once send has returned
+	if hwnd == 0 {
+		t.Fatal("no text on the taskbar")
+	}
+	t.Logf("text at %v, taskbar %v, visible %v", windowBox(hwnd), windowBox(taskbar), speed.bar.visible)
+	update := func(i int) {
+		setTraySpeed(Mbps(float64(i%1500)*125000), Mbps(float64(i%77)*125000), i%4 != 0)
+		speed.send()
+	}
+	for i := 0; i < 100; i++ {
+		update(i)
+	}
+	gdi0, user0 := guiHandles()
+	for i := 0; i < 3000; i++ {
+		update(i)
+	}
+	if gdi1, user1 := guiHandles(); gdi1-gdi0 > 4 || user1-user0 > 8 {
+		t.Errorf("handles grew: GDI %d -> %d, USER %d -> %d", gdi0, gdi1, user0, user1)
+	}
+	setTraySpeed("126", "7.0", true)
+	speed.send()
+	time.Sleep(5 * time.Second) // to look at it, or take a picture
+	removeTraySpeed()
+	if alive, _, _ := pIsWindow.Call(hwnd); alive != 0 {
+		t.Error("the text is still on the taskbar")
+	}
 }
