@@ -89,5 +89,17 @@ func cmdTray(args []string) {
 		state.Clear(c.stateDir)
 		os.Exit(0)
 	}()
-	tray.Run(t, sched, bal, c.stateDir, version, !*startOff, *autoPause, ready)
+	autoPauseVal := *autoPause
+	autoPauseSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "auto-pause" {
+			autoPauseSet = true
+		}
+	})
+	if !autoPauseSet {
+		if prefs, err := state.LoadTrayPreferences(c.stateDir); err == nil && prefs.AutoPause != nil {
+			autoPauseVal = *prefs.AutoPause
+		}
+	}
+	tray.Run(t, sched, bal, c.stateDir, version, !*startOff, autoPauseVal, ready)
 }

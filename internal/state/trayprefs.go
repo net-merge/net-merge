@@ -14,6 +14,7 @@ import (
 
 type TrayPreferences struct {
 	LookupISP bool              `json:"lookupISP"`
+	AutoPause *bool             `json:"autoPause,omitempty"` // nil until set in the menu (keeps -auto-pause default)
 	Aliases   map[string]string `json:"aliases,omitempty"`
 }
 

@@ -312,12 +312,7 @@ func (u *trayUI) onReady() {
 				}
 				u.sched.SetGameMode(u.gameItem.Checked())
 			case <-u.autoItem.ClickedCh:
-				if u.autoItem.Checked() {
-					u.autoItem.Uncheck()
-				} else {
-					u.autoItem.Check()
-				}
-				u.ap.setEnabled(u.autoItem.Checked(), u.tun.IsOn())
+				u.toggleAutoPause()
 			case <-u.signInItem.ClickedCh:
 				on := !u.signInItem.Checked()
 				u.lastErr = ""
@@ -618,6 +613,26 @@ func (u *trayUI) toggleISP() {
 		return
 	}
 	u.applyPrefs(p)
+}
+
+func (u *trayUI) toggleAutoPause() {
+	want := !u.autoItem.Checked()
+	if want {
+		u.autoItem.Check()
+	} else {
+		u.autoItem.Uncheck()
+	}
+	u.ap.setEnabled(want, u.tun.IsOn())
+	p, err := state.UpdateTrayPreferences(u.stateDir, func(p *state.TrayPreferences) {
+		v := want
+		p.AutoPause = &v
+	})
+	if err != nil {
+		u.lastErr = "auto-pause preference: " + err.Error()
+		logx.Printf("error: %s\n", u.lastErr)
+		return
+	}
+	u.prefs = p
 }
 
 // applyPrefs puts preferences read from disk on screen: net-merge isp-names or alias may have
