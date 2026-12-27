@@ -29,6 +29,8 @@ var (
 	pShowWindow           = user32.NewProc("ShowWindow")
 	pDestroyWindow        = user32.NewProc("DestroyWindow")
 	pIsWindow             = user32.NewProc("IsWindow")
+	pEnumChildWindows     = user32.NewProc("EnumChildWindows")
+	pIsWindowVisible      = user32.NewProc("IsWindowVisible")
 	pSetTimer             = user32.NewProc("SetTimer")
 	pKillTimer            = user32.NewProc("KillTimer")
 	pCreateFont           = gdi32bar.NewProc("CreateFontW")
@@ -81,6 +83,28 @@ func monitorBox(h uintptr) box {
 	return box{int(mi.monitor.left), int(mi.monitor.top), int(mi.monitor.right), int(mi.monitor.bottom)}
 }
 
+// otherPrograms is where programs other than Explorer have put windows of their own into the taskbar.
+func otherPrograms(taskbar uintptr) []box {
+	var explorer uint32
+	windows.GetWindowThreadProcessId(windows.HWND(taskbar), &explorer)
+	foreignChildren = nil
+	pEnumChildWindows.Call(taskbar, eachChild, uintptr(explorer))
+	return foreignChildren
+}
+
+// Windows never frees a callback, so there is one. Only the speed's own thread uses these.
+var (
+	foreignChildren []box
+	eachChild       = windows.NewCallback(func(h, explorer uintptr) uintptr {
+		var pid uint32
+		windows.GetWindowThreadProcessId(windows.HWND(h), &pid)
+		if visible, _, _ := pIsWindowVisible.Call(h); visible != 0 && pid != uint32(explorer) {
+			foreignChildren = append(foreignChildren, windowBox(h))
+		}
+		return 1 // go on
+	})
+)
+
 // speedBarUpdate is replaced by the icon's live test, which needs the icon.
 var speedBarUpdate = (*speedBar).update
 
@@ -106,7 +130,7 @@ func (b *speedBar) update(w speedState) bool {
 	}
 	text := newBarText(w.down, w.up, dpi)
 	defer text.free()
-	at, fits, shown := speedBarBox(windowBox(taskbar), windowBox(notify), monitorBox(taskbar), text.width, speedBarGapDip*dpi/96)
+	at, fits, shown := speedBarBox(windowBox(taskbar), windowBox(notify), monitorBox(taskbar), otherPrograms(taskbar), text.width, speedBarGapDip*dpi/96)
 	if !fits {
 		b.remove()
 		return false
