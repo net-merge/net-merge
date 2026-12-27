@@ -13,6 +13,8 @@ entry here before pushing a version tag.
   crashes while drawing text are fixed.
 - Adapters with no internet no longer reset automatic link weights to equal or hold down the weights
   of working adapters.
+- Internet Check with *Network's Own DNS* no longer marks a working connection as having no internet
+  when its DNS server is a program on your computer, such as AdGuard Home or dnscrypt-proxy (#146).
 
 ## [0.4.7] - 2026-12-22
 

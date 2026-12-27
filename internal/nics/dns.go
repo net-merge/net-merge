@@ -19,7 +19,7 @@ var dnsCache struct {
 
 // DNSServers are the DNS servers the OS uses for the adapter with this index: the ones its router,
 // ISP or phone handed out, or the ones set by hand. Link-local IPv6 servers are left out (they need a
-// zone to be dialed). Nil if the OS does not say.
+// zone to be dialed), and so are servers on this computer. Nil if the OS does not say.
 func DNSServers(index int) []netip.Addr {
 	dnsCache.Lock()
 	defer dnsCache.Unlock()
@@ -40,8 +40,10 @@ func addDNS(m map[int][]netip.Addr, index int, s string) {
 		return
 	}
 	a = a.Unmap()
+	// A loopback server (dnscrypt-proxy, AdGuard Home) cannot be reached through the adapter, so asking
+	// it says nothing about the adapter.
 	// fec0:0:0:ffff::1-3 are Windows' placeholders for "no IPv6 DNS server".
-	if a.IsUnspecified() || a.IsLinkLocalUnicast() || a.Zone() != "" || netip.MustParsePrefix("fec0::/10").Contains(a) {
+	if a.IsUnspecified() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.Zone() != "" || netip.MustParsePrefix("fec0::/10").Contains(a) {
 		return
 	}
 	for _, b := range m[index] {
