@@ -3,7 +3,7 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
-## [Unreleased]
+## [0.4.8] - 2026-12-27
 
 ### Changed
 - **Windows: Show Speed is now readable text on the taskbar**, upload over download, left of the
