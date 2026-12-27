@@ -21,6 +21,10 @@ type Balancer struct {
 	ConnectTimeout time.Duration
 	FailCooldown   time.Duration
 	v6mode         atomic.Int32
+	// PhoneProxy is the "IP:port" of a web proxy on a tethered phone. TCP connections on the adapter
+	// in that subnet go through it, so they use every network the phone has. Empty = none.
+	PhoneProxy     string
+	proxyDownUntil atomic.Int64 // unix nanoseconds, see dialLink
 }
 
 // V6Mode decides what happens to IPv6 flows entering the TUN.
@@ -155,7 +159,7 @@ func (b *Balancer) DialTCP(ctx context.Context, host string, port int) (net.Conn
 			Timeout:   b.ConnectTimeout,
 			KeepAlive: b.S.keepAlive(sl),
 		}
-		conn, err := d.DialContext(ctx, network, net.JoinHostPort(host, strconv.Itoa(port)))
+		conn, err := b.dialLink(ctx, &d, network, net.JoinHostPort(host, strconv.Itoa(port)), sl.ip(f))
 		if err == nil {
 			return conn, sl, f, nil
 		}

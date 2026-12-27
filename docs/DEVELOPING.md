@@ -21,7 +21,9 @@ Flags for `tray`/`run`/`socks`: `-include "WiFi,Ethernet"` (only these adapters)
 (fixed weight instead of measured), `-ipv6 auto|on|off`, `-mtu 9000` (virtual adapter MTU, see below),
 `-pprof 127.0.0.1:6060` (Go profiler, loopback only), `-log file`, `-phone-cooling` (hold a phone hotspot
 to `-phone-cool` after long heavy use; default: the tray's saved choice, off unless ticked), `-phone-cool 20`
-(Mbit/s for that, 0 = never), `-phone "Name"` (treat this adapter as a phone hotspot too).
+(Mbit/s for that, 0 = never), `-phone "Name"` (treat this adapter as a phone hotspot too), `-phone-proxy 192.168.42.129:8282` (send the TCP
+connections of the adapter in that subnet through a web proxy on a USB tethered phone, so they use every network
+the phone has; if the proxy can't be reached they go out directly).
 
 ## How it works
 

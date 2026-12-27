@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Added
+- `-phone-proxy IP:port` for `run`: TCP connections on a USB tethered phone's adapter go through a
+  proxy on the phone, so they can use the phone's Wi-Fi and mobile data together.
+
 ## [0.4.7] - 2026-12-22
 
 ### Added
