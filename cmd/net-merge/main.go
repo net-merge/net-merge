@@ -4,8 +4,10 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,6 +78,7 @@ type common struct {
 	phones   string
 	cooling  optBool
 	cool     float64
+	proxy    string
 }
 
 // optBool is a bool flag that remembers whether it was given, so a saved choice applies unless
@@ -113,6 +116,7 @@ func (c *common) register(fs *flag.FlagSet) {
 	fs.Var(&c.cooling, "phone-cooling", "hold a phone hotspot to -phone-cool after 3 minutes of heavy use, until it has had a rest (default: the tray's saved choice, off unless ticked)")
 	fs.Float64Var(&c.cool, "phone-cool", engine.DefaultCoolMbps, "Mbit/s a phone hotspot is held to by -phone-cooling (0 = never held back)")
 	fs.StringVar(&c.phones, "phone", "", "comma-separated adapters to treat as phone hotspots, besides the iPhones net-merge recognises by itself")
+	fs.StringVar(&c.proxy, "phone-proxy", "", "IP:port of the proxy on a USB tethered phone; connections over that adapter go through it")
 	fs.StringVar(&c.pprof, "pprof", "", "serve Go's profiler on this loopback address, e.g. 127.0.0.1:6060")
 	fs.StringVar(&c.logFile, "log", "", "write output to this file instead of the console")
 	fs.StringVar(&c.stateDir, "state-dir", state.DefaultDir(), "where status/off marker files live")
@@ -177,17 +181,17 @@ func (c *common) boot(mode func() string) (*engine.Scheduler, *engine.Balancer, 
 			return nil, nil, err
 		}
 	}
-	nics, err := c.nics()
+	found, err := c.nics()
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(nics) == 0 {
+	if len(found) == 0 {
 		return nil, nil, fmt.Errorf("no usable IPv4 adapters found (try: net-merge list)")
 	}
 	if c.cool < 0 || c.cool > engine.LimitMaxMbps {
 		return nil, nil, fmt.Errorf("-phone-cool must be between 0 and %.0f Mbit/s, got %v", float64(engine.LimitMaxMbps), c.cool)
 	}
-	sched := engine.NewScheduler(nics)
+	sched := engine.NewScheduler(found)
 	sched.SetAuto(c.auto && len(c.weights) == 0)
 	settings, err := state.LoadSettings(c.stateDir)
 	if err != nil {
@@ -206,14 +210,24 @@ func (c *common) boot(mode func() string) (*engine.Scheduler, *engine.Balancer, 
 	} else {
 		sched.SetLimits(limits)
 	}
-	for _, n := range nics {
+	for _, n := range found {
 		logx.Printf("  + %s\n", describeNic(n))
 	}
-	if len(nics) == 1 {
+	if len(found) == 1 {
 		logx.Printf("  note: only one adapter found, nothing to aggregate yet\n")
 	}
 
 	bal := engine.NewBalancer(sched)
+	if c.proxy != "" {
+		if a, err := netip.ParseAddrPort(c.proxy); err != nil || !a.Addr().Is4() {
+			return nil, nil, fmt.Errorf("-phone-proxy must be an IPv4 address and port, like 192.168.42.129:8282, got %q", c.proxy)
+		}
+		bal.PhoneProxy = c.proxy
+		logx.Printf("  phone proxy: %s\n", c.proxy)
+		if !slices.ContainsFunc(found, func(n nics.Nic) bool { return bal.ProxyCovers(n.IP) }) {
+			logx.Printf("  warning: no adapter is in the phone proxy's subnet yet; check the address on the phone\n")
+		}
+	}
 	v6, ok := engine.ParseV6Mode(c.ipv6)
 	if !ok {
 		return nil, nil, fmt.Errorf(`-ipv6 must be auto, on or off, got %q`, c.ipv6)
