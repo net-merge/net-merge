@@ -55,7 +55,7 @@ const (
 	wsExLayered     = 0x00080000
 	wsExNoActivate  = 0x08000000
 
-	speedBarFontDip = 16 // the taskbar's clock is 12
+	speedBarFontDip = 12 // as the taskbar's clock, but semibold; 16 was too big
 	speedBarGapDip  = 8  // from the notification area
 )
 
