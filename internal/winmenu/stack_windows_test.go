@@ -56,3 +56,12 @@ func TestTextMeasuringSurvivesStackGrowth(t *testing.T) {
 		t.Errorf("%d of 4500 depths measured wrongly", bad)
 	}
 }
+
+// Text with a NUL byte, as a program's raw error output can have, must not panic (#143).
+func TestTextWithANULIsMeasured(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if w := textWidthAt(96)("Wi-Fi\x00Ethernet"); w <= 0 {
+		t.Fatalf("width %d", w)
+	}
+}

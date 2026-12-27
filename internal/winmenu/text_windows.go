@@ -3,6 +3,7 @@ package winmenu
 import (
 	"math"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -118,7 +119,7 @@ func ensureTarget() bool {
 	if d2dFactory == nil || dwFactory == nil {
 		return false
 	}
-	if dcTarget != nil {
+	if dcTarget != nil && textBrush != nil {
 		return true
 	}
 	const software, bgra8, premultiplied, grayscale = 1, 87, 1, 2
@@ -141,7 +142,12 @@ func ensureTarget() bool {
 	}
 	white := [4]float32{1, 1, 1, 1}
 	dcTarget.call(rtCreateSolidBrush, uintptr(unsafe.Pointer(&white)), 0, uintptr(unsafe.Pointer(&textBrush)))
-	return textBrush != nil
+	if textBrush == nil { // draw needs both, so start over on the next paint
+		dcTarget.release()
+		dcTarget = nil
+		return false
+	}
+	return true
 }
 
 // firstInstalled is the first of the named font families that this PC has.
@@ -226,9 +232,9 @@ func newLayout(s string, f *comObject, w, h float64) *comObject {
 	if f == nil || s == "" {
 		return nil
 	}
-	u, _ := windows.UTF16FromString(s)
+	u := utf16.Encode([]rune(s)) // the length is passed, so a NUL in s is harmless
 	var l *comObject
-	dwFactory.call(dwCreateTextLayout, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(f)), float32Arg(w), float32Arg(h), uintptr(unsafe.Pointer(&l)))
+	dwFactory.call(dwCreateTextLayout, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), uintptr(unsafe.Pointer(f)), float32Arg(w), float32Arg(h), uintptr(unsafe.Pointer(&l)))
 	return l
 }
 

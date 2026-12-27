@@ -3,6 +3,7 @@ package engine
 import (
 	"net"
 	"net/netip"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -126,5 +127,26 @@ func TestParseInternetCheck(t *testing.T) {
 	}
 	if _, err := ParseInternetCheck("google", nil); err == nil {
 		t.Error("accepted an unknown mode")
+	}
+}
+
+// Someone who picked Microsoft + Apple, or typed DNS servers of one family, did it to avoid the public
+// resolvers, so neither family may be checked against them (#146).
+func TestChecksThatAvoidPublicDNSNeverUseIt(t *testing.T) {
+	for _, mode := range []string{CheckMicrosoftApple, CheckCustomDNS} {
+		for _, f := range []Family{Fam4, Fam6} {
+			got := targetsFor(mode, f)
+			if len(got) == 0 {
+				t.Errorf("%s: no targets for family %d", mode, f)
+			}
+			for _, a := range got {
+				if slices.Contains(probeTargets[f], a) {
+					t.Errorf("%s checks %s", mode, a)
+				}
+			}
+		}
+	}
+	if !slices.Equal(targetsFor(CheckDefault, Fam6), probeTargets[Fam6]) {
+		t.Error("the default check changed")
 	}
 }

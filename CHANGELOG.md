@@ -3,6 +3,15 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- Internet Check with *Microsoft + Apple*, or with only IPv4 DNS servers of your own, no longer checks
+  IPv6 against the Cloudflare and Google addresses you chose it to avoid (#146).
+- Windows 11 menu (#143): Alt+F4 closes it properly, so the next click on the icon opens it again. A
+  submenu closes when its connection disappears, and stays beside its row when the menu grows. Two rare
+  crashes while drawing text are fixed.
+
 ## [0.4.7] - 2026-12-22
 
 ### Added

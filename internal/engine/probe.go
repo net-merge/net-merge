@@ -28,9 +28,10 @@ const (
 )
 
 // presetTargets are the other address sets. A family a preset has nothing for uses probeTargets.
-// The Microsoft and Apple addresses are the ones the reporter of #128 found open on such a network.
+// The Microsoft and Apple IPv4 addresses are the ones the reporter of #128 found open on such a network;
+// the IPv6 ones are the same two hosts (l-0005.l-msedge.net and apple.com).
 var presetTargets = map[string][2][]string{
-	CheckMicrosoftApple: {Fam4: {"13.107.42.14:443", "17.253.144.10:443"}},
+	CheckMicrosoftApple: {Fam4: {"13.107.42.14:443", "17.253.144.10:443"}, Fam6: {"[2620:1ec:21::14]:443", "[2620:149:af0::10]:443"}},
 	CheckAliDNS:         {Fam4: {"223.5.5.5:443", "223.6.6.6:443"}, Fam6: {"[2400:3200::1]:443", "[2400:3200:baba::1]:443"}},
 }
 
@@ -102,15 +103,24 @@ const (
 	probeEveryDown = 4 * time.Second
 )
 
+// targetsFor is what a check connects to when it has no DNS server of family f to ask. Whoever typed
+// DNS servers did so because Cloudflare and Google are blocked, so that check does not fall back on them.
+func targetsFor(mode string, f Family) []string {
+	if mode == CheckCustomDNS {
+		mode = CheckMicrosoftApple
+	}
+	if t := presetTargets[mode][f]; len(t) > 0 {
+		return t
+	}
+	return probeTargets[f]
+}
+
 func probe(sl *Slot, f Family, c InternetCheck) bool {
 	ip := sl.ip(f)
 	if ip == nil {
 		return false
 	}
-	targets := probeTargets[f]
-	if t := presetTargets[c.Mode][f]; len(t) > 0 {
-		targets = t
-	}
+	targets := targetsFor(c.Mode, f)
 	var dns []netip.AddrPort
 	switch c.Mode {
 	case CheckCustomDNS:
