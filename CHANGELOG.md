@@ -20,6 +20,9 @@ entry here before pushing a version tag.
   never repeated. It now tries again after 5 seconds, then less and less often, about every 5 minutes at the slowest.
   Turning merging off also no longer waits for one of the later background checks to finish (#144).
 - IPv6-only adapters now show their IPv6 status (`checking`, `no internet`) in tray menu rows and include `(no net)` in the tray tooltip instead of showing `-` (part of #145).
+- Linux, GNOME: the tray menu and tooltip no longer show live speeds by default, because each update
+  made GNOME Shell reload the menu. Tick *Live speeds in menu* to get them back, which may make the
+  desktop lag.
 
 ## [0.4.7] - 2026-12-22
 
