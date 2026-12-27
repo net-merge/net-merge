@@ -876,7 +876,7 @@ func (u *trayUI) showCheck(s state.Settings) {
 	}
 }
 
-// saveSetting changes one saved tray choice and leaves the others as they are.
+// menuSpeedClicks is nil, which never fires, where the box is not shown.
 func (u *trayUI) menuSpeedClicks() <-chan struct{} {
 	if u.menuSpeedItem == nil {
 		return nil
@@ -887,6 +887,7 @@ func (u *trayUI) menuSpeedClicks() <-chan struct{} {
 // quiet is whether live numbers stay out of the menu and tooltip.
 func (u *trayUI) quiet() bool { return gnomeMenu && !u.menuSpeeds }
 
+// saveSetting changes one saved tray choice and leaves the others as they are.
 func (u *trayUI) saveSetting(set func(*state.Settings)) error {
 	s, _ := state.LoadSettings(u.stateDir) // a broken file is replaced
 	set(&s)

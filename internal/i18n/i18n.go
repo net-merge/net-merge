@@ -207,7 +207,7 @@ var en = Dict{
 	CheckForUpdatesTip:    "Asks GitHub for the newest release number at start and every 6 hours.",
 	ShowSpeed:             "Show Speed",
 	ShowSpeedTip:          "Shows download and upload beside the icon: all connections while merging, the default one while paused.",
-	MenuSpeeds:            "Live speeds in menu (may make the desktop lag)",
+	MenuSpeeds:            "Live Speeds In Menu (May Cause Lag)",
 	StartMerging:          "Start Merging",
 	PauseMerging:          "Pause Merging",
 	VersionTip:            "The version of net-merge that is running (the same as net-merge version). Click to open the release page on GitHub.",
