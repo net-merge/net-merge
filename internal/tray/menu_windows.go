@@ -4,11 +4,14 @@ package tray
 
 import (
 	"strings"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
 	"fyne.io/systray"
+	"golang.org/x/sys/windows"
 
+	"net-merge/internal/logx"
 	"net-merge/internal/nics"
 	"net-merge/internal/winmenu"
 )
@@ -76,28 +79,82 @@ func (it *menuItem) Check()                    { it.w.Check(); it.n.Check() }
 func (it *menuItem) Uncheck()                  { it.w.Uncheck(); it.n.Uncheck() }
 func (it *menuItem) Checked() bool             { return it.w.Checked() }
 
-// plain is the plain_menu setting: the native menu always, whatever the system says.
+// plain is the plain_menu setting: the native menu always, whatever the system says. Without a click
+// handler systray opens its native menu by itself, so then there is nothing to set up.
 func startMenu(plain bool) {
-	winmenu.Start()
-	sw := &menuSwitcher{apply: func(native bool) {
-		if native { // with no handler, systray opens its own menu
-			systray.SetOnTapped(nil)
-			systray.SetOnSecondaryTapped(nil)
-			return
-		}
-		systray.SetOnTapped(winmenu.Popup)
-		systray.SetOnSecondaryTapped(winmenu.Popup)
-	}}
 	if plain {
-		sw.update(true)
 		return
 	}
+	hwnd := systrayWindow()
+	if hwnd == 0 {
+		logx.Printf("warning: the tray icon's window was not found, so it opens the plain menu\n")
+		return
+	}
+	winmenu.Start()
+	clicks := &trayClicks{popup: winmenu.Popup}
+	sw := &menuSwitcher{apply: clicks.native.Store}
 	sw.update(systemAccessibility.needsNativeMenu())
+	clicks.watch(hwnd)
 	go func() {
 		for range time.Tick(time.Second) {
 			sw.update(systemAccessibility.needsNativeMenu())
 		}
 	}()
+}
+
+// trayClicks takes the clicks on the icon before systray sees them, and opens the drawn menu, unless
+// native is set. systray's own SetOnTapped is a plain variable that its window thread reads, so it can't
+// be switched from another goroutine while the tray runs (#145).
+type trayClicks struct {
+	native atomic.Bool
+	popup  func()
+	next   uintptr // systray's window procedure
+}
+
+const (
+	systrayMessage = 0x0400 + 1 // WM_USER + 1, what systray v1.12.2 has the icon send
+	wmLButtonUp    = 0x0202
+	wmRButtonUp    = 0x0205
+)
+
+var (
+	pFindWindowEx             = user32.NewProc("FindWindowExW")
+	pGetWindowThreadProcessID = user32.NewProc("GetWindowThreadProcessId")
+	pGetWindowLongPtr         = user32.NewProc("GetWindowLongPtrW")
+	pSetWindowLongPtr         = user32.NewProc("SetWindowLongPtrW")
+	pCallWindowProc           = user32.NewProc("CallWindowProcW")
+)
+
+// systrayWindow is the hidden window systray made for the icon in this process, or 0.
+func systrayWindow() uintptr {
+	class, _ := windows.UTF16PtrFromString("SystrayClass")
+	for h := uintptr(0); ; {
+		h, _, _ = pFindWindowEx.Call(0, h, uintptr(unsafe.Pointer(class)), 0)
+		if h == 0 {
+			return 0
+		}
+		var pid uint32
+		pGetWindowThreadProcessID.Call(h, uintptr(unsafe.Pointer(&pid)))
+		if pid == windows.GetCurrentProcessId() { // another program can use systray too
+			return h
+		}
+	}
+}
+
+// watch puts handle in front of the window's own procedure.
+func (c *trayClicks) watch(hwnd uintptr) {
+	const gwlpWndProc = ^uintptr(3) // GWLP_WNDPROC, -4
+	c.next, _, _ = pGetWindowLongPtr.Call(hwnd, gwlpWndProc)
+	pSetWindowLongPtr.Call(hwnd, gwlpWndProc, windows.NewCallback(c.handle))
+}
+
+func (c *trayClicks) handle(hwnd, message, wParam, lParam uintptr) uintptr {
+	if message == systrayMessage && (lParam == wmLButtonUp || lParam == wmRButtonUp) && !c.native.Load() {
+		c.popup()
+		return 0
+	}
+	r, _, _ := pCallWindowProc.Call(c.next, hwnd, message, wParam, lParam)
+	return r
 }
 
 // setAdapterIcon tells the drawn menu what kind of adapter a row is, and it draws the matching Fluent

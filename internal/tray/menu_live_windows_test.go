@@ -43,6 +43,10 @@ func TestBothMenusLive(t *testing.T) {
 		}
 	}()
 
+	if systrayWindow() == 0 { // the class name is systray's own: an update of it could change that
+		t.Error("systray's window was not found, so clicks would only open the native menu")
+	}
+
 	// A click in either menu arrives on the one channel the tray listens to, including in a submenu.
 	for name, send := range map[string]func(*menuItem){
 		"drawn menu":  func(it *menuItem) { it.w.ClickedCh <- struct{}{} },
