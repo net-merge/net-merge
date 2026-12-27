@@ -632,6 +632,15 @@ func (u *trayUI) applyPrefs(p state.TrayPreferences) {
 	u.providers.Refresh(u.adapters, p.LookupISP) // turning off cancels pending requests now
 }
 
+// effectiveState returns the adapter state shown in tray labels, falling back
+// to IPv6 when IPv4 is unset ("-").
+func effectiveState(s engine.SlotStats) string {
+	if s.State == "-" && s.State6 != "" {
+		return s.State6
+	}
+	return s.State
+}
+
 func adapterRow(s engine.SlotStats, on bool, alias, isp string) string {
 	name := s.Name
 	if alias != "" {
@@ -650,7 +659,7 @@ func adapterRow(s engine.SlotStats, on bool, alias, isp string) string {
 		txt += "  " + d.CoolingLabel + strconv.FormatFloat(s.CoolMbps, 'f', -1, 64)
 	}
 	if s.State != "up" && s.State6 != "up" { // neither family verified yet, or no internet
-		txt += d.RowStateSep + i18n.State(s.State)
+		txt += d.RowStateSep + i18n.State(effectiveState(s))
 	}
 	return txt
 }
@@ -707,7 +716,7 @@ func trayTooltip(state string, down, up float64, live []engine.SlotStats) string
 			if withUp {
 				l += " ↑" + mbps(s.LinkOut)
 			}
-			if s.State == "no internet" && s.State6 != "up" {
+			if effectiveState(s) == "no internet" && s.State6 != "up" {
 				l += " " + d.TooltipNoNet
 			}
 			lines = append(lines, l)

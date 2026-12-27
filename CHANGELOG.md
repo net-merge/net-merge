@@ -19,6 +19,7 @@ entry here before pushing a version tag.
   not ready when net-merge checked an adapter's settings (for example right after sign-in), the check was
   never repeated. It now tries again after 5 seconds, then less and less often, about every 5 minutes at the slowest.
   Turning merging off also no longer waits for one of the later background checks to finish (#144).
+- IPv6-only adapters now show their IPv6 status (`checking`, `no internet`) in tray menu rows and include `(no net)` in the tray tooltip instead of showing `-` (part of #145).
 
 ## [0.4.7] - 2026-12-22
 
