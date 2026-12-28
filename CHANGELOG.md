@@ -3,6 +3,13 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Added
+- **A custom speed in each adapter's cap menu.** The presets stay; *Custom...* asks for a speed in
+  Mbit/s (the same spellings as `net-merge limit`, including 0 for unlimited) and caps that adapter
+  at once. A speed that is not one of the presets shows on its own ticked row.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed

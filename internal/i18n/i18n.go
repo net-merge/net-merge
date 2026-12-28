@@ -91,11 +91,17 @@ type Dict struct {
 	CheckSaveErrorPrefix string
 
 	// Per-adapter speed cap submenu.
-	RowCapTip  string // tooltip of the adapter row itself
-	Unlimited  string
-	CapTip     string // %s = "12.5 Mbit/s"
-	NoCapTip   string
-	MbitPerSec string // unit, e.g. "Mbit/s"
+	RowCapTip    string // tooltip of the adapter row itself
+	Unlimited    string
+	CapTip       string // %s = "12.5 Mbit/s"
+	NoCapTip     string
+	MbitPerSec   string // unit, e.g. "Mbit/s"
+	CustomCap    string // the row that asks for a speed that is not one of the presets
+	CustomCapTip string // tooltip of that row
+	// CustomCapPrompt is the question a click on CustomCap asks. %s is the adapter name.
+	CustomCapPrompt string
+	// CustomCapBad is shown when the typed speed is not one ParseLimit accepts. %s is the reason.
+	CustomCapBad string
 
 	// Header and state words.
 	TurningOn     string
@@ -233,11 +239,15 @@ var en = Dict{
 	CheckCustomNoServers: "Custom DNS: run net-merge internet-check followed by your DNS servers",
 	CheckSaveErrorPrefix: "internet check: ",
 
-	RowCapTip:  "Click to cap this adapter's speed (download and upload)",
-	Unlimited:  "Unlimited",
-	CapTip:     "Cap this adapter at %s for downloads and uploads, across all of its flows. Takes effect immediately.",
-	NoCapTip:   "No cap: the adapter may use its full speed.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Click to cap this adapter's speed (download and upload)",
+	Unlimited:       "Unlimited",
+	CapTip:          "Cap this adapter at %s for downloads and uploads, across all of its flows. Takes effect immediately.",
+	NoCapTip:        "No cap: the adapter may use its full speed.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Custom...",
+	CustomCapTip:    "Type a speed in Mbit/s, for example 80. 0, off or unlimited removes the cap.",
+	CustomCapPrompt: "Speed cap for %s, in Mbit/s (0 for unlimited):",
+	CustomCapBad:    "Not a speed cap: %s",
 
 	TurningOn:     "Turning On...",
 	ErrorPrefix:   "Error: ",
@@ -311,11 +321,15 @@ var zh = Dict{
 	CheckCustomNoServers: "自定义 DNS：请运行 net-merge internet-check，后面跟你的 DNS 服务器",
 	CheckSaveErrorPrefix: "联网检测：",
 
-	RowCapTip:  "点击限制此网卡的速度（下载和上传）",
-	Unlimited:  "不限制",
-	CapTip:     "将此网卡的下载和上传速度限制为 %s，对其所有连接生效。立即生效。",
-	NoCapTip:   "不限制：网卡可使用全部速度。",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "点击限制此网卡的速度（下载和上传）",
+	Unlimited:       "不限制",
+	CapTip:          "将此网卡的下载和上传速度限制为 %s，对其所有连接生效。立即生效。",
+	NoCapTip:        "不限制：网卡可使用全部速度。",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "自定义...",
+	CustomCapTip:    "输入速度，单位为 Mbit/s，例如 80。输入 0、off 或 unlimited 则取消限制。",
+	CustomCapPrompt: "%s 的速度限制，单位为 Mbit/s（0 表示不限制）：",
+	CustomCapBad:    "不是有效的速度限制：%s",
 
 	TurningOn:     "正在开启…",
 	ErrorPrefix:   "错误：",
@@ -389,11 +403,15 @@ var zht = Dict{
 	CheckCustomNoServers: "自訂 DNS：請執行 net-merge internet-check，後面接你的 DNS 伺服器",
 	CheckSaveErrorPrefix: "連線偵測：",
 
-	RowCapTip:  "點擊限制此網卡的速度（下載和上傳）",
-	Unlimited:  "不限制",
-	CapTip:     "將此網卡的下載和上傳速度限制為 %s，對其所有連線生效。立即生效。",
-	NoCapTip:   "不限制：網卡可使用全部速度。",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "點擊限制此網卡的速度（下載和上傳）",
+	Unlimited:       "不限制",
+	CapTip:          "將此網卡的下載和上傳速度限制為 %s，對其所有連線生效。立即生效。",
+	NoCapTip:        "不限制：網卡可使用全部速度。",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "自訂...",
+	CustomCapTip:    "輸入速度，單位為 Mbit/s，例如 80。輸入 0、off 或 unlimited 則取消限制。",
+	CustomCapPrompt: "%s 的速度限制，單位為 Mbit/s（0 表示不限制）：",
+	CustomCapBad:    "不是有效的速度限制：%s",
 
 	TurningOn:     "正在開啟…",
 	ErrorPrefix:   "錯誤：",
@@ -467,11 +485,15 @@ var ja = Dict{
 	CheckCustomNoServers: "カスタム DNS：net-merge internet-check に続けて DNS サーバーを指定してください",
 	CheckSaveErrorPrefix: "接続チェック：",
 
-	RowCapTip:  "このアダプタの速度を制限します（ダウンロードとアップロード）",
-	Unlimited:  "無制限",
-	CapTip:     "このアダプタのダウンロード/アップロードを %s に制限します。すべてのフローに適用され、即時に反映されます。",
-	NoCapTip:   "制限なし：アダプタは全速を使用できます。",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "このアダプタの速度を制限します（ダウンロードとアップロード）",
+	Unlimited:       "無制限",
+	CapTip:          "このアダプタのダウンロード/アップロードを %s に制限します。すべてのフローに適用され、即時に反映されます。",
+	NoCapTip:        "制限なし：アダプタは全速を使用できます。",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "カスタム...",
+	CustomCapTip:    "速度を Mbit/s で入力します（例: 80）。0、off、unlimited で制限を解除します。",
+	CustomCapPrompt: "%s の速度制限（Mbit/s、0 で無制限）:",
+	CustomCapBad:    "速度制限として無効です: %s",
 
 	TurningOn:     "起動中...",
 	ErrorPrefix:   "エラー：",
@@ -545,11 +567,15 @@ var fr = Dict{
 	CheckCustomNoServers: "DNS personnalisé : lancez net-merge internet-check suivi de vos serveurs DNS",
 	CheckSaveErrorPrefix: "test de connexion : ",
 
-	RowCapTip:  "Cliquez pour plafonner la vitesse de cet adaptateur (réception et envoi)",
-	Unlimited:  "Illimité",
-	CapTip:     "Plafonne cet adaptateur à %s pour la réception et l'envoi, sur tous ses flux. Prend effet immédiatement.",
-	NoCapTip:   "Pas de plafond : l'adaptateur peut utiliser toute sa vitesse.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Cliquez pour plafonner la vitesse de cet adaptateur (réception et envoi)",
+	Unlimited:       "Illimité",
+	CapTip:          "Plafonne cet adaptateur à %s pour la réception et l'envoi, sur tous ses flux. Prend effet immédiatement.",
+	NoCapTip:        "Pas de plafond : l'adaptateur peut utiliser toute sa vitesse.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Personnalisé...",
+	CustomCapTip:    "Saisissez une vitesse en Mbit/s, par exemple 80. 0, off ou unlimited retire le plafond.",
+	CustomCapPrompt: "Plafond pour %s, en Mbit/s (0 pour illimité) :",
+	CustomCapBad:    "Ce n'est pas un plafond : %s",
 
 	TurningOn:     "Activation...",
 	ErrorPrefix:   "Erreur : ",
@@ -623,11 +649,15 @@ var de = Dict{
 	CheckCustomNoServers: "Eigener DNS: führen Sie net-merge internet-check aus, gefolgt von Ihren DNS-Servern",
 	CheckSaveErrorPrefix: "Internet-Check: ",
 
-	RowCapTip:  "Klicken, um die Geschwindigkeit dieses Adapters zu begrenzen (Download und Upload)",
-	Unlimited:  "Unbegrenzt",
-	CapTip:     "Begrenzt diesen Adapter auf %s für Downloads und Uploads, über alle Flows hinweg. Tritt sofort in Kraft.",
-	NoCapTip:   "Keine Begrenzung: Der Adapter darf volle Geschwindigkeit nutzen.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Klicken, um die Geschwindigkeit dieses Adapters zu begrenzen (Download und Upload)",
+	Unlimited:       "Unbegrenzt",
+	CapTip:          "Begrenzt diesen Adapter auf %s für Downloads und Uploads, über alle Flows hinweg. Tritt sofort in Kraft.",
+	NoCapTip:        "Keine Begrenzung: Der Adapter darf volle Geschwindigkeit nutzen.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Eigene...",
+	CustomCapTip:    "Geschwindigkeit in Mbit/s eingeben, zum Beispiel 80. 0, off oder unlimited hebt die Begrenzung auf.",
+	CustomCapPrompt: "Begrenzung für %s, in Mbit/s (0 für unbegrenzt):",
+	CustomCapBad:    "Keine gültige Begrenzung: %s",
 
 	TurningOn:     "Wird aktiviert...",
 	ErrorPrefix:   "Fehler: ",
@@ -701,11 +731,15 @@ var es = Dict{
 	CheckCustomNoServers: "DNS personalizado: ejecuta net-merge internet-check seguido de tus servidores DNS",
 	CheckSaveErrorPrefix: "comprobación de internet: ",
 
-	RowCapTip:  "Haz clic para limitar la velocidad de este adaptador (descarga y carga)",
-	Unlimited:  "Sin límite",
-	CapTip:     "Limita este adaptador a %s para descargas y cargas, en todos sus flujos. Surte efecto de inmediato.",
-	NoCapTip:   "Sin límite: el adaptador puede usar toda su velocidad.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Haz clic para limitar la velocidad de este adaptador (descarga y carga)",
+	Unlimited:       "Sin límite",
+	CapTip:          "Limita este adaptador a %s para descargas y cargas, en todos sus flujos. Surte efecto de inmediato.",
+	NoCapTip:        "Sin límite: el adaptador puede usar toda su velocidad.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Personalizado...",
+	CustomCapTip:    "Escribe una velocidad en Mbit/s, por ejemplo 80. 0, off o unlimited quita el límite.",
+	CustomCapPrompt: "Límite para %s, en Mbit/s (0 para sin límite):",
+	CustomCapBad:    "No es un límite válido: %s",
 
 	TurningOn:     "Activando...",
 	ErrorPrefix:   "Error: ",
