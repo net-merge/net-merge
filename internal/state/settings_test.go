@@ -9,7 +9,7 @@ import (
 
 func TestSettingsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	for _, want := range []Settings{{PhoneCooling: true}, {PhoneCooling: false}, {InternetCheck: "custom", CustomDNS: []string{"223.5.5.5"}}} {
+	for _, want := range []Settings{{PhoneCooling: true}, {PhoneCooling: false}, {Megabytes: true}, {InternetCheck: "custom", CustomDNS: []string{"223.5.5.5"}}} {
 		if err := SaveSettings(dir, want); err != nil {
 			t.Fatal(err)
 		}
@@ -33,6 +33,9 @@ func TestSettingsDefaultWithoutAFile(t *testing.T) {
 	}
 	if got.PhoneCooling {
 		t.Fatal("phone cooling must be off unless it was chosen")
+	}
+	if got.Megabytes {
+		t.Fatal("speeds are in Mbps unless MB/s was chosen")
 	}
 }
 

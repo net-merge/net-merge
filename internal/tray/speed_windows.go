@@ -109,6 +109,7 @@ type msg struct {
 type speedState struct {
 	shown    bool
 	down, up string
+	unit     string // RateUnit
 	merging  bool
 }
 
@@ -133,7 +134,7 @@ var speed = &speedIcon{}
 // setTraySpeed shows the speed on the taskbar; an empty down removes it. merging
 // picks the colours.
 func setTraySpeed(down, up string, merging bool) {
-	speed.set(speedState{shown: down != "", down: down, up: up, merging: merging})
+	speed.set(speedState{shown: down != "", down: down, up: up, unit: RateUnit(), merging: merging})
 }
 
 // removeTraySpeed takes the icon away, and returns once it is gone: it is for when the tray quits.
@@ -254,7 +255,7 @@ func (s *speedIcon) apply() {
 	if h == 0 {
 		return // keep the icon that is there
 	}
-	nid := s.notifyData(h, speedTooltip(w.down, w.up, w.merging))
+	nid := s.notifyData(h, speedTooltip(w.down, w.up, w.unit, w.merging))
 	ok := false
 	if s.added {
 		ok = shellNotify(nimModify, &nid)

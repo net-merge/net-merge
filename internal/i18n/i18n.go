@@ -63,6 +63,8 @@ type Dict struct {
 	CheckForUpdatesTip    string
 	ShowSpeed             string
 	ShowSpeedTip          string
+	Megabytes             string
+	MegabytesTip          string
 	MenuSpeeds            string
 	StartMerging          string
 	PauseMerging          string
@@ -100,7 +102,7 @@ type Dict struct {
 	// Header and state words.
 	TurningOn     string
 	ErrorPrefix   string // "Error: "
-	HeaderFormat  string // "%s  ·  ↓%s ↑%s Mbps": state, down, up
+	HeaderFormat  string // "%s  ·  ↓%s ↑%s%s": state, down, up, unit (UnitMbps or UnitMBps)
 	StateMerging  string
 	StatePaused   string
 	PausedOneConn string
@@ -110,9 +112,12 @@ type Dict struct {
 	CoolingLabel string // "cooling "
 	RowStateSep  string // "  - " before the state word
 
+	// Units after a speed.
+	UnitMbps string // " Mbps"
+	UnitMBps string // " MB/s"
+
 	// Hover tooltip.
 	TooltipHeadFormat string // "net-merge · %s": state
-	TooltipMbps       string // " Mbps"
 	TooltipTotal      string // "Total "
 	TooltipNoNet      string // "(no net)"
 
@@ -207,6 +212,8 @@ var en = Dict{
 	CheckForUpdatesTip:    "Asks GitHub for the newest release number at start and every 6 hours.",
 	ShowSpeed:             "Show Speed",
 	ShowSpeedTip:          "Shows download and upload beside the icon: all connections while merging, the default one while paused.",
+	Megabytes:             "Speeds In MB/s",
+	MegabytesTip:          "Ticked: speeds show in megabytes per second (MB/s), like most download windows. Unticked: megabits per second (Mbps). 1 MB/s is 8 Mbps. Speed caps stay in Mbit/s.",
 	MenuSpeeds:            "Live Speeds In Menu (May Cause Lag)",
 	StartMerging:          "Start Merging",
 	PauseMerging:          "Pause Merging",
@@ -241,7 +248,7 @@ var en = Dict{
 
 	TurningOn:     "Turning On...",
 	ErrorPrefix:   "Error: ",
-	HeaderFormat:  "%s  ·  ↓%s ↑%s Mbps",
+	HeaderFormat:  "%s  ·  ↓%s ↑%s%s",
 	StateMerging:  "Merging",
 	StatePaused:   "Paused",
 	PausedOneConn: "Paused: One Connection",
@@ -250,8 +257,10 @@ var en = Dict{
 	CoolingLabel: "cooling ",
 	RowStateSep:  "  - ",
 
+	UnitMbps: " Mbps",
+	UnitMBps: " MB/s",
+
 	TooltipHeadFormat: "net-merge · %s",
-	TooltipMbps:       " Mbps",
 	TooltipTotal:      "Total ",
 	TooltipNoNet:      "(no net)",
 
@@ -285,6 +294,8 @@ var zh = Dict{
 	CheckForUpdatesTip:    "启动时以及每 6 小时向 GitHub 查询最新版本号。",
 	ShowSpeed:             "显示速度",
 	ShowSpeedTip:          "在图标旁显示下载和上传速度：融合时为全部连接之和，暂停时为默认连接。",
+	Megabytes:             "以 MB/s 显示速度",
+	MegabytesTip:          "勾选：速度以兆字节每秒（MB/s）显示，与多数下载窗口一致。不勾选：以兆比特每秒（Mbps）显示。1 MB/s 等于 8 Mbps。限速仍以 Mbit/s 为单位。",
 	MenuSpeeds:            "菜单中实时显示速度（可能导致桌面卡顿）",
 	StartMerging:          "开始融合",
 	PauseMerging:          "暂停融合",
@@ -319,7 +330,7 @@ var zh = Dict{
 
 	TurningOn:     "正在开启…",
 	ErrorPrefix:   "错误：",
-	HeaderFormat:  "%s  ·  ↓%s ↑%s Mbps",
+	HeaderFormat:  "%s  ·  ↓%s ↑%s%s",
 	StateMerging:  "融合中",
 	StatePaused:   "已暂停",
 	PausedOneConn: "已暂停：仅一条连接",
@@ -328,8 +339,10 @@ var zh = Dict{
 	CoolingLabel: "降温中 ",
 	RowStateSep:  "  - ",
 
+	UnitMbps: " Mbps",
+	UnitMBps: " MB/s",
+
 	TooltipHeadFormat: "net-merge · %s",
-	TooltipMbps:       " Mbps",
 	TooltipTotal:      "总计 ",
 	TooltipNoNet:      "（无网络）",
 
@@ -363,6 +376,8 @@ var zht = Dict{
 	CheckForUpdatesTip:    "啟動時以及每 6 小時向 GitHub 查詢最新版本號。",
 	ShowSpeed:             "顯示速度",
 	ShowSpeedTip:          "在圖示旁顯示下載和上傳速度：融合時為全部連線之和，暫停時為預設連線。",
+	Megabytes:             "以 MB/s 顯示速度",
+	MegabytesTip:          "勾選：速度以每秒百萬位元組（MB/s）顯示，與多數下載視窗一致。不勾選：以每秒百萬位元（Mbps）顯示。1 MB/s 等於 8 Mbps。限速仍以 Mbit/s 為單位。",
 	MenuSpeeds:            "選單中即時顯示速度（可能導致桌面卡頓）",
 	StartMerging:          "開始融合",
 	PauseMerging:          "暫停融合",
@@ -397,7 +412,7 @@ var zht = Dict{
 
 	TurningOn:     "正在開啟…",
 	ErrorPrefix:   "錯誤：",
-	HeaderFormat:  "%s  ·  ↓%s ↑%s Mbps",
+	HeaderFormat:  "%s  ·  ↓%s ↑%s%s",
 	StateMerging:  "融合中",
 	StatePaused:   "已暫停",
 	PausedOneConn: "已暫停：僅一條連線",
@@ -406,8 +421,10 @@ var zht = Dict{
 	CoolingLabel: "降溫中 ",
 	RowStateSep:  "  - ",
 
+	UnitMbps: " Mbps",
+	UnitMBps: " MB/s",
+
 	TooltipHeadFormat: "net-merge · %s",
-	TooltipMbps:       " Mbps",
 	TooltipTotal:      "總計 ",
 	TooltipNoNet:      "（無網路）",
 
@@ -441,6 +458,8 @@ var ja = Dict{
 	CheckForUpdatesTip:    "起動時と 6 時間ごとに GitHub から最新リリース番号を確認します。",
 	ShowSpeed:             "速度を表示",
 	ShowSpeedTip:          "アイコンの横にダウンロード/アップロード速度を表示します。融合中は全回線の合計、一時停止中は既定回線の値です。",
+	Megabytes:             "速度を MB/s で表示",
+	MegabytesTip:          "オン：速度をメガバイト毎秒（MB/s）で表示します（多くのダウンロード画面と同じ）。オフ：メガビット毎秒（Mbps）で表示します。1 MB/s は 8 Mbps です。速度制限は Mbit/s のままです。",
 	MenuSpeeds:            "メニューに速度をリアルタイム表示（デスクトップが重くなる場合あり）",
 	StartMerging:          "融合を開始",
 	PauseMerging:          "融合を一時停止",
@@ -475,7 +494,7 @@ var ja = Dict{
 
 	TurningOn:     "起動中...",
 	ErrorPrefix:   "エラー：",
-	HeaderFormat:  "%s  ·  ↓%s ↑%s Mbps",
+	HeaderFormat:  "%s  ·  ↓%s ↑%s%s",
 	StateMerging:  "融合中",
 	StatePaused:   "一時停止中",
 	PausedOneConn: "一時停止中：回線が 1 本のみ",
@@ -484,8 +503,10 @@ var ja = Dict{
 	CoolingLabel: "冷却中 ",
 	RowStateSep:  "  - ",
 
+	UnitMbps: " Mbps",
+	UnitMBps: " MB/s",
+
 	TooltipHeadFormat: "net-merge · %s",
-	TooltipMbps:       " Mbps",
 	TooltipTotal:      "合計 ",
 	TooltipNoNet:      "（ネットなし）",
 
@@ -519,6 +540,8 @@ var fr = Dict{
 	CheckForUpdatesTip:    "Interroge GitHub pour le dernier numéro de version au démarrage et toutes les 6 heures.",
 	ShowSpeed:             "Afficher la vitesse",
 	ShowSpeedTip:          "Affiche la vitesse de téléchargement et d'envoi à côté de l'icône : toutes les connexions en fusion, la connexion par défaut en pause.",
+	Megabytes:             "Vitesses en Mo/s",
+	MegabytesTip:          "Activé : les vitesses s'affichent en mégaoctets par seconde (Mo/s), comme dans la plupart des fenêtres de téléchargement. Désactivé : en mégabits par seconde (Mbps). 1 Mo/s = 8 Mbps. Les limites de vitesse restent en Mbit/s.",
 	MenuSpeeds:            "Vitesses en direct dans le menu (peut ralentir le bureau)",
 	StartMerging:          "Démarrer la fusion",
 	PauseMerging:          "Suspendre la fusion",
@@ -553,7 +576,7 @@ var fr = Dict{
 
 	TurningOn:     "Activation...",
 	ErrorPrefix:   "Erreur : ",
-	HeaderFormat:  "%s  ·  ↓%s ↑%s Mbps",
+	HeaderFormat:  "%s  ·  ↓%s ↑%s%s",
 	StateMerging:  "Fusion",
 	StatePaused:   "Suspendu",
 	PausedOneConn: "Suspendu : une seule connexion",
@@ -562,8 +585,10 @@ var fr = Dict{
 	CoolingLabel: "refroidissement ",
 	RowStateSep:  "  - ",
 
+	UnitMbps: " Mbps",
+	UnitMBps: " Mo/s",
+
 	TooltipHeadFormat: "net-merge · %s",
-	TooltipMbps:       " Mbps",
 	TooltipTotal:      "Total ",
 	TooltipNoNet:      "(pas de net)",
 
@@ -597,6 +622,8 @@ var de = Dict{
 	CheckForUpdatesTip:    "Fragt GitHub nach der neuesten Release-Nummer beim Start und alle 6 Stunden.",
 	ShowSpeed:             "Geschwindigkeit anzeigen",
 	ShowSpeedTip:          "Zeigt Download- und Upload-Geschwindigkeit neben dem Icon: alle Verbindungen während der Fusion, die Standardverbindung bei Pause.",
+	Megabytes:             "Geschwindigkeit in MB/s",
+	MegabytesTip:          "Ein: Geschwindigkeiten in Megabyte pro Sekunde (MB/s), wie in den meisten Download-Fenstern. Aus: in Megabit pro Sekunde (Mbps). 1 MB/s sind 8 Mbps. Tempolimits bleiben in Mbit/s.",
 	MenuSpeeds:            "Live-Geschwindigkeit im Menü (kann den Desktop verlangsamen)",
 	StartMerging:          "Fusion starten",
 	PauseMerging:          "Fusion pausieren",
@@ -631,7 +658,7 @@ var de = Dict{
 
 	TurningOn:     "Wird aktiviert...",
 	ErrorPrefix:   "Fehler: ",
-	HeaderFormat:  "%s  ·  ↓%s ↑%s Mbps",
+	HeaderFormat:  "%s  ·  ↓%s ↑%s%s",
 	StateMerging:  "Fusion",
 	StatePaused:   "Pausiert",
 	PausedOneConn: "Pausiert: Eine Verbindung",
@@ -640,8 +667,10 @@ var de = Dict{
 	CoolingLabel: "Kühlung ",
 	RowStateSep:  "  - ",
 
+	UnitMbps: " Mbps",
+	UnitMBps: " MB/s",
+
 	TooltipHeadFormat: "net-merge · %s",
-	TooltipMbps:       " Mbps",
 	TooltipTotal:      "Gesamt ",
 	TooltipNoNet:      "(kein Netz)",
 
@@ -675,6 +704,8 @@ var es = Dict{
 	CheckForUpdatesTip:    "Pregunta a GitHub por el número de versión más reciente al inicio y cada 6 horas.",
 	ShowSpeed:             "Mostrar velocidad",
 	ShowSpeedTip:          "Muestra la velocidad de descarga y carga junto al icono: todas las conexiones mientras fusiona, la predeterminada mientras está pausado.",
+	Megabytes:             "Velocidad en MB/s",
+	MegabytesTip:          "Activado: las velocidades se muestran en megabytes por segundo (MB/s), como en la mayoría de las ventanas de descarga. Desactivado: en megabits por segundo (Mbps). 1 MB/s son 8 Mbps. Los límites de velocidad siguen en Mbit/s.",
 	MenuSpeeds:            "Velocidad en vivo en el menú (puede ralentizar el escritorio)",
 	StartMerging:          "Iniciar fusión",
 	PauseMerging:          "Pausar fusión",
@@ -709,7 +740,7 @@ var es = Dict{
 
 	TurningOn:     "Activando...",
 	ErrorPrefix:   "Error: ",
-	HeaderFormat:  "%s  ·  ↓%s ↑%s Mbps",
+	HeaderFormat:  "%s  ·  ↓%s ↑%s%s",
 	StateMerging:  "Fusionando",
 	StatePaused:   "Pausado",
 	PausedOneConn: "Pausado: una conexión",
@@ -718,8 +749,10 @@ var es = Dict{
 	CoolingLabel: "enfriando ",
 	RowStateSep:  "  - ",
 
+	UnitMbps: " Mbps",
+	UnitMBps: " MB/s",
+
 	TooltipHeadFormat: "net-merge · %s",
-	TooltipMbps:       " Mbps",
 	TooltipTotal:      "Total ",
 	TooltipNoNet:      "(sin red)",
 

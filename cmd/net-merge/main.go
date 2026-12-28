@@ -19,6 +19,7 @@ import (
 	"net-merge/internal/nics"
 	"net-merge/internal/platform"
 	"net-merge/internal/state"
+	"net-merge/internal/tray"
 	"net-merge/internal/tun"
 )
 
@@ -558,6 +559,8 @@ func cmdStatus(args []string) {
 	fs.Parse(args)
 	st, on := state.Read(*dir)
 	if *waybar {
+		settings, _ := state.LoadSettings(*dir) // a bad file means the defaults here
+		tray.SetMegabytes(settings.Megabytes)
 		fmt.Println(waybarJSON(st, on))
 		return
 	}

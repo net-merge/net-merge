@@ -144,6 +144,49 @@ func TestTrayTooltipFitsWindowsLimit(t *testing.T) {
 	}
 }
 
+func TestRateFollowsTheUnit(t *testing.T) {
+	defer SetMegabytes(false)
+	for _, c := range []struct {
+		bytesPerSec float64
+		mbps, mBps  string
+	}{{0, "0.0", "0.0"}, {125_000, "1.0", "0.1"}, {1e6, "8.0", "1.0"}, {12.5e6, "100", "12"}, {9.96e6, "80", "10"}, {125e6, "1000", "125"}} {
+		SetMegabytes(false)
+		if got := Rate(c.bytesPerSec) + RateUnit(); got != c.mbps+" Mbps" {
+			t.Errorf("%v bytes/s = %q, want %s Mbps", c.bytesPerSec, got, c.mbps)
+		}
+		SetMegabytes(true)
+		if got := Rate(c.bytesPerSec) + RateUnit(); got != c.mBps+" MB/s" {
+			t.Errorf("%v bytes/s = %q, want %s MB/s", c.bytesPerSec, got, c.mBps)
+		}
+	}
+}
+
+// In MB/s the row, the tooltip and the taskbar all switch, and a cap, which stays in Mbit/s, says so.
+func TestSpeedsInMegabytes(t *testing.T) {
+	SetMegabytes(true)
+	defer SetMegabytes(false)
+	s := engine.SlotStats{Name: "Wi-Fi", State: "up", LinkIn: 2.5e6, LinkOut: 0.4e6, LimitMbps: 20, CoolMbps: 7.5}
+	if got, want := adapterRow(s, true, "", ""), "Wi-Fi\u200e  ↓2.5 ↑0.4  max 20 Mbit/s  cooling 7.5 Mbit/s"; got != want {
+		t.Errorf("row %q, want %q", got, want)
+	}
+	if got := withoutSpeeds(s, true, "", ""); strings.Contains(got, "↓") || !strings.HasSuffix(got, "max 20 Mbit/s") {
+		t.Errorf("row without speeds %q", got)
+	}
+	if tip := trayTooltip("Merging", 2.5e6, 0.4e6, []engine.SlotStats{s}); !strings.HasSuffix(tip, "Total ↓2.5 ↑0.4 MB/s") {
+		t.Errorf("tooltip %q", tip)
+	}
+	if got := speedTooltip("2.5", "0.4", RateUnit(), true); got != "net-merge: ↓2.5 ↑0.4 MB/s" {
+		t.Errorf("speed icon tooltip %q", got)
+	}
+	if got := barUnit(RateUnit()); got != "MB/s" {
+		t.Errorf("taskbar unit %q", got)
+	}
+	SetMegabytes(false)
+	if got := barUnit(RateUnit()); got != "Mb/s" {
+		t.Errorf("taskbar unit in megabits %q", got)
+	}
+}
+
 func TestLimitLabel(t *testing.T) {
 	for in, want := range map[float64]string{1: "1", 2.5: "2.5", 100: "100"} {
 		if got := limitLabel(in); got != want {

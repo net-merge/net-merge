@@ -13,7 +13,7 @@ func TestSpeedBarText(t *testing.T) {
 	gdi0, _ := guiHandles()
 	last := 0
 	for _, dpi := range []int{96, 120, 144, 192} {
-		a, b := newBarText("126", "7.0", dpi), newBarText("0.2", "45", dpi)
+		a, b := newBarText("126", "7.0", "Mb/s", dpi), newBarText("0.2", "45", "Mb/s", dpi)
 		if a.width != b.width || a.width <= last {
 			t.Errorf("dpi %d: widths %d and %d, the size before %d", dpi, a.width, b.width, last)
 		}
@@ -21,6 +21,11 @@ func TestSpeedBarText(t *testing.T) {
 		if a.lines != [2]string{"↑: 7.0 Mb/s", "↓: 126 Mb/s"} {
 			t.Errorf("dpi %d: lines %q", dpi, a.lines)
 		}
+		mb := newBarText("12", "0.4", "MB/s", dpi)
+		if mb.lines != [2]string{"↑: 0.4 MB/s", "↓: 12 MB/s"} {
+			t.Errorf("dpi %d: lines %q in MB/s", dpi, mb.lines)
+		}
+		mb.free()
 		h := 48 * dpi / 96
 		ink := speedInk(false, true) // amber
 		pix, bmp, old := a.draw(a.width, h, ink)

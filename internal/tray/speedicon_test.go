@@ -220,16 +220,16 @@ func TestSpeedIconToleratesOddInput(t *testing.T) {
 }
 
 func TestSpeedTooltip(t *testing.T) {
-	got := speedTooltip("126", "10", true)
+	got := speedTooltip("126", "10", " Mbps", true)
 	for _, want := range []string{"126", "10", "Mbps", "↓", "↑"} {
 		if !bytes.Contains([]byte(got), []byte(want)) {
 			t.Errorf("%q is missing %q", got, want)
 		}
 	}
-	if p := speedTooltip("126", "10", false); !bytes.Contains([]byte(p), []byte("paused")) || p == got {
+	if p := speedTooltip("126", "10", " Mbps", false); !bytes.Contains([]byte(p), []byte("paused")) || p == got {
 		t.Errorf("paused tooltip %q", p)
 	}
-	long := speedTooltip("1234567890123456789012345678901234567890", "1234567890123456789012345678901234567890", true)
+	long := speedTooltip("1234567890123456789012345678901234567890", "1234567890123456789012345678901234567890", " Mbps", true)
 	if n := len(utf16.Encode([]rune(long))); n > 63 {
 		t.Errorf("a long tooltip is %d UTF-16 units, Windows 11 shows 64", n)
 	}

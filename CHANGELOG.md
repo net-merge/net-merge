@@ -3,6 +3,13 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Added
+- **Speeds in megabytes.** Tick *Speeds In MB/s* in the menu to see MB/s instead of Mbps in the menu, the
+  hover text, *Show Speed* and the waybar module. It is off by default and remembered after a restart.
+  Speed caps stay in Mbit/s.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed

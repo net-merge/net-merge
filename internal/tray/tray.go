@@ -73,6 +73,7 @@ type trayUI struct {
 	langItems                                        map[i18n.Lang]*menuItem
 	langClicks                                       chan i18n.Lang
 	speedItem                                        *menuItem // macOS and Windows, else nil
+	megabytesItem                                    *menuItem
 	menuSpeedItem                                    *menuItem // GNOME, else nil
 	menuSpeeds                                       bool      // live speeds in the menu on GNOME
 	showSpeed                                        bool
@@ -110,6 +111,7 @@ func (u *trayUI) setupMenu() *menuItem {
 	systray.SetTooltip("net-merge")
 	settings, _ := state.LoadSettings(u.stateDir) // a bad file was already reported at start
 	i18n.Init(settings.Language)
+	SetMegabytes(settings.Megabytes)
 	startMenu(settings.PlainMenu)
 	d := i18n.S()
 	u.header = addMenuItem(d.Header, "")
@@ -167,6 +169,7 @@ func (u *trayUI) setupMenu() *menuItem {
 		u.speedItem = addMenuItemCheckbox(d.ShowSpeed, d.ShowSpeedTip, u.showSpeed)
 		setSymbol(u.speedItem, "speed")
 	}
+	u.megabytesItem = addMenuItemCheckbox(d.Megabytes, d.MegabytesTip, settings.Megabytes)
 	u.menuSpeeds = settings.MenuSpeeds
 	if gnomeMenu {
 		u.menuSpeedItem = addMenuItemCheckbox(d.MenuSpeeds, "", u.menuSpeeds)
@@ -188,7 +191,7 @@ func (u *trayUI) setupMenu() *menuItem {
 	for it, name := range map[*menuItem]string{
 		u.header: "speed", u.ispItem: "isp", u.v6Item: "globe", u.gameItem: "game",
 		u.autoItem: "link", u.checkItem: "check", u.coolItem: "cool", u.signInItem: "person", u.updatesItem: "sync", u.toggleItem: "play",
-		u.versionItem: "info", u.quitItem: "power", u.langItem: "globe",
+		u.versionItem: "info", u.quitItem: "power", u.langItem: "globe", u.megabytesItem: "speed",
 	} {
 		setSymbol(it, name)
 	}
@@ -229,6 +232,8 @@ func (u *trayUI) localizeStatic() {
 		u.speedItem.SetTitle(d.ShowSpeed)
 		u.speedItem.SetTooltip(d.ShowSpeedTip)
 	}
+	u.megabytesItem.SetTitle(d.Megabytes)
+	u.megabytesItem.SetTooltip(d.MegabytesTip)
 	if u.menuSpeedItem != nil {
 		u.menuSpeedItem.SetTitle(d.MenuSpeeds)
 	}
@@ -368,6 +373,20 @@ func (u *trayUI) onReady() {
 					u.speedItem.Uncheck()
 				}
 				u.showSpeed = on
+			case <-u.megabytesItem.ClickedCh:
+				on := !u.megabytesItem.Checked()
+				u.lastErr = ""
+				if err := u.saveSetting(func(s *state.Settings) { s.Megabytes = on }); err != nil {
+					u.lastErr = "speeds in MB/s: " + err.Error()
+					logx.Printf("error: %s\n", u.lastErr)
+					continue
+				}
+				if on {
+					u.megabytesItem.Check()
+				} else {
+					u.megabytesItem.Uncheck()
+				}
+				SetMegabytes(on) // the refresh that follows rewrites every speed
 			case <-u.menuSpeedClicks():
 				on := !u.menuSpeedItem.Checked()
 				u.lastErr = ""
@@ -551,7 +570,7 @@ func (u *trayUI) refreshMenu(on bool, live []engine.SlotStats) {
 		}
 		header := state
 		if !u.quiet() {
-			header = fmt.Sprintf(i18n.S().HeaderFormat, state, mbps(down), mbps(up))
+			header = fmt.Sprintf(i18n.S().HeaderFormat, state, Rate(down), Rate(up), RateUnit())
 		}
 		u.setHeader(header, symbol)
 	}
@@ -699,13 +718,17 @@ func adapterRow(s engine.SlotStats, on bool, alias, isp string) string {
 		name += " · " + shorten(isp, 45)
 	}
 	// Keep the numeric traffic suffix left-to-right after an Arabic/Hebrew alias.
-	txt := fmt.Sprintf("%s\u200e  ↓%s ↑%s", name, mbps(s.LinkIn), mbps(s.LinkOut))
+	txt := fmt.Sprintf("%s\u200e  ↓%s ↑%s", name, Rate(s.LinkIn), Rate(s.LinkOut))
 	d := i18n.S()
+	capUnit := ""
+	if megabytes.Load() { // caps stay in Mbit/s, so next to speeds in MB/s they say so
+		capUnit = " " + d.MbitPerSec
+	}
 	if s.LimitMbps > 0 {
-		txt += "  " + d.MaxLabel + strconv.FormatFloat(s.LimitMbps, 'f', -1, 64)
+		txt += "  " + d.MaxLabel + strconv.FormatFloat(s.LimitMbps, 'f', -1, 64) + capUnit
 	}
 	if on && s.CoolMbps > 0 { // only traffic net-merge relays is held back, so say it only while merging
-		txt += "  " + d.CoolingLabel + strconv.FormatFloat(s.CoolMbps, 'f', -1, 64)
+		txt += "  " + d.CoolingLabel + strconv.FormatFloat(s.CoolMbps, 'f', -1, 64) + capUnit
 	}
 	if s.State != "up" && s.State6 != "up" { // neither family verified yet, or no internet
 		txt += d.RowStateSep + i18n.State(effectiveState(s))
@@ -716,7 +739,7 @@ func adapterRow(s engine.SlotStats, on bool, alias, isp string) string {
 // withoutSpeeds is an adapter's row without the numbers that change every second.
 func withoutSpeeds(s engine.SlotStats, on bool, alias, isp string) string {
 	s.LinkIn, s.LinkOut, s.CoolMbps = 0, 0, 0
-	return strings.Replace(adapterRow(s, on, alias, isp), fmt.Sprintf("  ↓%s ↑%s", mbps(0), mbps(0)), "", 1)
+	return strings.Replace(adapterRow(s, on, alias, isp), fmt.Sprintf("  ↓%s ↑%s", Rate(0), Rate(0)), "", 1)
 }
 
 // Windows 11 shows only the first 64 characters of a tray tooltip (measured: the text stopped mid-
@@ -767,23 +790,23 @@ func trayTooltip(state string, down, up float64, live []engine.SlotStats) string
 	build := func(head string, withUp bool, unit string) string {
 		lines := []string{head}
 		for _, s := range live {
-			l := shortName(s.Name) + " ↓" + mbps(s.LinkIn)
+			l := shortName(s.Name) + " ↓" + Rate(s.LinkIn)
 			if withUp {
-				l += " ↑" + mbps(s.LinkOut)
+				l += " ↑" + Rate(s.LinkOut)
 			}
 			if effectiveState(s) == "no internet" && s.State6 != "up" {
 				l += " " + d.TooltipNoNet
 			}
 			lines = append(lines, l)
 		}
-		lines = append(lines, d.TooltipTotal+"↓"+mbps(down)+" ↑"+mbps(up)+unit)
+		lines = append(lines, d.TooltipTotal+"↓"+Rate(down)+" ↑"+Rate(up)+unit)
 		return strings.Join(lines, "\n")
 	}
 	leanest := build(state, false, "")
 	for _, t := range []string{
-		build(fmt.Sprintf(d.TooltipHeadFormat, state), true, d.TooltipMbps),
-		build(state, true, d.TooltipMbps),
-		build(state, false, d.TooltipMbps),
+		build(fmt.Sprintf(d.TooltipHeadFormat, state), true, RateUnit()),
+		build(state, true, RateUnit()),
+		build(state, false, RateUnit()),
 		leanest,
 	} {
 		if utf16Len(t) <= tooltipMax {
@@ -806,16 +829,37 @@ func utf16Len(s string) int {
 	return n
 }
 
-// mbps formats bytes/s as Mbit/s compactly: one decimal below 10, whole numbers above.
-func mbps(bytesPerSec float64) string { return Mbps(bytesPerSec) }
+// megabytes is the "speeds in MB/s" box. Like the language, it is one choice for everything on screen.
+var megabytes atomic.Bool
 
-// Mbps writes a rate the way the tray does, for other places that show one.
-func Mbps(bytesPerSec float64) string {
-	m := bytesPerSec * 8 / 1e6
-	if m < 9.95 {
-		return fmt.Sprintf("%.1f", m)
+// SetMegabytes makes Rate write speeds in MB/s (on) or Mbps (off, the default).
+func SetMegabytes(on bool) { megabytes.Store(on) }
+
+// Rate writes a speed the way the tray does, in the unit RateUnit names, for other places that show one.
+func Rate(bytesPerSec float64) string {
+	if megabytes.Load() {
+		return compact(bytesPerSec / 1e6)
 	}
-	return fmt.Sprintf("%.0f", m)
+	return Mbps(bytesPerSec)
+}
+
+// RateUnit is what goes after a Rate: " Mbps" or " MB/s".
+func RateUnit() string {
+	if megabytes.Load() {
+		return i18n.S().UnitMBps
+	}
+	return i18n.S().UnitMbps
+}
+
+// Mbps formats bytes/s as Mbit/s, compactly.
+func Mbps(bytesPerSec float64) string { return compact(bytesPerSec * 8 / 1e6) }
+
+// compact writes one decimal below 10 and whole numbers above.
+func compact(v float64) string {
+	if v < 9.95 {
+		return fmt.Sprintf("%.1f", v)
+	}
+	return fmt.Sprintf("%.0f", v)
 }
 
 // shorten cuts s to at most n UTF-16 units (what Windows counts), ending in an ellipsis.
@@ -989,10 +1033,10 @@ func (u *trayUI) refreshSpeed(on bool, live []engine.SlotStats) {
 	down, up := "", ""
 	if u.speedItem != nil && u.showSpeed {
 		if d, p, ok := speedNow(on, live, defaultAddr); ok {
-			down, up = mbps(d), mbps(p)
+			down, up = Rate(d), Rate(p)
 		}
 	}
-	if key := fmt.Sprint(on, down, " ", up); key != u.lastSpeed {
+	if key := fmt.Sprint(on, down, " ", up, RateUnit()); key != u.lastSpeed {
 		setTraySpeed(down, up, on)
 		u.lastSpeed = key
 	}

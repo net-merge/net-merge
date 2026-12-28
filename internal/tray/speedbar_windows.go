@@ -128,7 +128,7 @@ func (b *speedBar) update(w speedState) bool {
 			dpi = int(d)
 		}
 	}
-	text := newBarText(w.down, w.up, dpi)
+	text := newBarText(w.down, w.up, barUnit(w.unit), dpi)
 	defer text.free()
 	at, fits, shown := speedBarBox(windowBox(taskbar), windowBox(notify), monitorBox(taskbar), otherPrograms(taskbar), text.width, speedBarGapDip*dpi/96)
 	if !fits {
@@ -178,15 +178,15 @@ type barText struct {
 	width, height     int // height is one line's
 }
 
-func newBarText(down, up string, dpi int) *barText {
+func newBarText(down, up, unit string, dpi int) *barText {
 	t := &barText{}
 	t.dc, _, _ = pCreateCompatDC.Call(0)
 	face, _ := windows.UTF16PtrFromString("Segoe UI")
 	const regular, antialiased = 400, 4
 	t.font, _, _ = pCreateFont.Call(uintptr(int32(-speedBarFontDip*dpi/96)), 0, 0, 0, regular, 0, 0, 0, 1, 0, 0, antialiased, 0, uintptr(unsafe.Pointer(face)))
 	t.oldFont, _, _ = pSelectObj.Call(t.dc, t.font)
-	t.lines = [2]string{"↑: " + up + " Mb/s", "↓: " + down + " Mb/s"}
-	for _, l := range []string{"↑: 888 Mb/s", t.lines[0], t.lines[1]} {
+	t.lines = [2]string{"↑: " + up + " " + unit, "↓: " + down + " " + unit}
+	for _, l := range []string{"↑: 888 " + unit, t.lines[0], t.lines[1]} {
 		w, h := t.measure(l)
 		t.width, t.height = max(t.width, w), max(t.height, h)
 	}
