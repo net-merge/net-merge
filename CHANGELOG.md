@@ -3,6 +3,17 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Changed
+- Picking a connection stays fast even with thousands of idle TCP sockets open.
+
+### Fixed
+- If a connection stops answering, new TCP connections leave time to try another adapter.
+- A very low speed cap or an adapter waiting to recover no longer gives every link equal weight.
+- A reconnected adapter gets a fresh internet check. Late errors from its old connection no
+  longer put the new one on hold.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed

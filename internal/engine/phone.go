@@ -173,6 +173,10 @@ func (s *Scheduler) applyLimit(sl *Slot) {
 func (s *Scheduler) Suspect(sl *Slot, f Family) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.suspectLocked(sl, f)
+}
+
+func (s *Scheduler) suspectLocked(sl *Slot, f Family) {
 	sl.timedOut[f] = s.now()
 	if sl.state[f] == stateUp && s.now().Sub(sl.lastProbe[f]) >= max(probeEveryUp, sl.suspectWait[f]) {
 		sl.suspect[f] = true

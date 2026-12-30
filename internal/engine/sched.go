@@ -70,6 +70,7 @@ type Slot struct {
 	rateIn, rateOut [2]float64 // bytes/s over the last tick
 	peak            [2]float64 // observed capacity: max recent rateIn+rateOut
 	flows           [2]map[*flowActivity]struct{}
+	idleFlows       [2]int64 // tracked sockets with no recent traffic, counted by Tick
 	udpFlows        [2]map[*udpFlowActivity]struct{}
 	gameActive      bool
 
@@ -102,6 +103,9 @@ func (s *Scheduler) track(sl *Slot, f Family) *flowActivity {
 
 func (s *Scheduler) untrack(sl *Slot, f Family, a *flowActivity) {
 	s.mu.Lock()
+	if _, tracked := sl.flows[f][a]; tracked && a.idle >= flowIdleAfter {
+		sl.idleFlows[f]--
+	}
 	delete(sl.flows[f], a)
 	s.mu.Unlock()
 }
@@ -139,18 +143,16 @@ func (s *Scheduler) untrackUDP(sl *Slot, f Family, u *udpFlowActivity) {
 }
 
 func (sl *Slot) busy(f Family) int64 {
-	// Acquired but not yet tracked flows are connecting, and must count too.
-	n := max(int64(0), sl.actF[f].Load()-int64(len(sl.flows[f])))
-	for a := range sl.flows[f] {
-		if a.idle < flowIdleAfter {
-			n++
-		}
-	}
-	return n
+	// Connecting sockets already count in actF. Only subtract idle sockets,
+	// without walking every open connection under the scheduler lock per dial.
+	return max(sl.actF[f].Load(), int64(len(sl.flows[f]))) - sl.idleFlows[f]
 }
 
 func (sl *Slot) ip(f Family) net.IP {
-	a := sl.addr.Load()
+	return sl.addr.Load().ip(f)
+}
+
+func (a *slotAddr) ip(f Family) net.IP {
 	if f == Fam6 {
 		return a.ip6
 	}
@@ -275,10 +277,9 @@ func normAddr(n nics.Nic) *slotAddr {
 func (s *Scheduler) Update(nics []nics.Nic) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, sl := range s.slots {
-		sl.present = false
-	}
+	present := make(map[string]bool, len(nics))
 	for _, n := range nics {
+		present[n.Name] = true
 		na := normAddr(n)
 		var found *Slot
 		for _, sl := range s.slots {
@@ -296,12 +297,12 @@ func (s *Scheduler) Update(nics []nics.Nic) {
 			s.slots = append(s.slots, sl)
 			continue
 		}
-		found.present = true
-		if idx := int64(n.Index); found.index.Load() != idx {
-			// Back under another interface index. The OS byte counters belong to the old one, so
-			// start the link-rate baseline over.
-			found.index.Store(idx)
+		reconnected := !found.present || found.Index() != n.Index
+		if reconnected {
+			// A returning link needs a fresh baseline for the OS byte counters.
+			found.index.Store(int64(n.Index))
 			found.linkPrimed = false
+			found.linkRateIn, found.linkRateOut = 0, 0
 		}
 		found.phone.Store(n.Phone)
 		if !s.auto {
@@ -313,22 +314,29 @@ func (s *Scheduler) Update(nics []nics.Nic) {
 			if f == Fam6 {
 				changed = !old.ip6.Equal(na.ip6)
 			}
-			if changed {
+			if reconnected || changed {
+				// A reconnected tether may come back with exactly the same IP.
+				// Clear lastProbe so SetState ignores any old probe still in flight.
 				found.state[f] = stateUnknown
 				found.lastProbe[f], found.downUntil[f] = time.Time{}, time.Time{}
+				found.heard[f], found.timedOut[f] = time.Time{}, time.Time{}
+				found.suspect[f], found.probedSuspect[f], found.recheck[f] = false, false, false
 				found.suspectWait[f] = 0
+				found.rateIn[f], found.rateOut[f] = 0, 0
+				found.lastIn[f], found.lastOut[f] = found.bytesIn[f].Load(), found.bytesOut[f].Load()
 				found.peak[f] = 0
 				if s.auto {
 					found.weight[f] = 1
 				}
 			}
 		}
-		if !old.ip4.Equal(na.ip4) || !old.ip6.Equal(na.ip6) {
+		if reconnected || !old.ip4.Equal(na.ip4) || !old.ip6.Equal(na.ip6) {
 			found.addr.Store(na)
 		}
 	}
 	kept := s.slots[:0]
 	for _, sl := range s.slots {
+		sl.present = present[sl.key]
 		if sl.present || sl.active.Load() > 0 {
 			kept = append(kept, sl)
 		}
@@ -361,14 +369,16 @@ func (s *Scheduler) Tick(dt time.Duration) {
 	s.mu.Unlock()
 
 	type sample struct {
+		index   int
 		in, out uint64
 		ok      bool
 	}
 
 	samples := make([]sample, len(slots))
 	for i, sl := range slots {
-		in, out, ok := nics.Octets(sl.Index())
-		samples[i] = sample{in, out, ok}
+		index := sl.Index()
+		in, out, ok := nics.Octets(index)
+		samples[i] = sample{index, in, out, ok}
 	}
 
 	s.mu.Lock()
@@ -393,7 +403,7 @@ func (s *Scheduler) Tick(dt time.Duration) {
 	sec := dt.Seconds()
 	for i, sl := range slots {
 		in, out, ok := samples[i].in, samples[i].out, samples[i].ok
-		if !sl.present || !ok {
+		if !sl.present || !ok || sl.Index() != samples[i].index {
 			sl.linkRateIn, sl.linkRateOut, sl.linkPrimed = 0, 0, false
 			continue
 		}
@@ -408,17 +418,21 @@ func (s *Scheduler) Tick(dt time.Duration) {
 		live, measured := 0, true
 		idle := map[*Slot]bool{}
 		usable := func(sl *Slot) bool {
-			return sl.present && sl.ip(f) != nil && sl.state[f] != stateDown
+			return sl.present && sl.ip(f) != nil && sl.state[f] != stateDown && !now.Before(sl.downUntil[f])
 		}
 		// How many flows each link is moving data on, and the average over the live links.
 		var busySum, busyN int64
 		for _, sl := range s.slots {
+			sl.idleFlows[f] = 0
 			for a := range sl.flows[f] {
 				n := a.bytes.Load()
 				if n != a.last {
 					a.idle = 0
 				} else {
 					a.idle += dt
+					if a.idle >= flowIdleAfter {
+						sl.idleFlows[f]++
+					}
 				}
 				a.last = n
 			}
@@ -462,7 +476,7 @@ func (s *Scheduler) Tick(dt time.Duration) {
 				continue
 			}
 			live++
-			maxPeak = math.Max(maxPeak, sl.peak[f])
+			maxPeak = math.Max(maxPeak, sl.weightPeak(f))
 		}
 		// An idle link may have a pessimistic estimate. Let it recover, but never
 		// raise it above half the best link just because no traffic is flowing.
@@ -473,8 +487,9 @@ func (s *Scheduler) Tick(dt time.Duration) {
 			}
 		}
 		for _, sl := range s.slots {
-			if usable(sl) && sl.peak[f] < minMeasuredPeak {
+			if usable(sl) && sl.weightPeak(f) == 0 {
 				measured = false
+				break
 			}
 		}
 		if !s.auto {
@@ -491,13 +506,26 @@ func (s *Scheduler) Tick(dt time.Duration) {
 				if lim := sl.limitMbps(); lim > 0 { // slow because capped: the floor must not lift it
 					floor = math.Max(0.05, math.Min(minWeight, lim*bytesPerMbit/maxPeak))
 				}
-				sl.weight[f] = math.Max(floor, sl.peak[f]/maxPeak)
+				sl.weight[f] = math.Max(floor, sl.weightPeak(f)/maxPeak)
 			}
 		}
 	}
 	for _, sl := range s.slots {
 		s.cool(sl, dt)
 	}
+}
+
+// A cap below the measurement threshold can never produce a qualifying
+// sample. Use that bound for scheduling only, so it doesn't disable automatic
+// weights on every other adapter or become a learned speed once uncapped.
+func (sl *Slot) weightPeak(f Family) float64 {
+	if sl.peak[f] >= minMeasuredPeak {
+		return sl.peak[f]
+	}
+	if ceiling := sl.limitMbps() * bytesPerMbit; ceiling > 0 && ceiling < minMeasuredPeak {
+		return ceiling
+	}
+	return 0
 }
 
 // capPeak keeps a capped link's estimate at its cap, and a cooling phone's at the cool rate (cool
@@ -517,7 +545,8 @@ func (s *Scheduler) Release(sl *Slot)                       { s.ReleaseFor(sl, F
 
 // AcquireFor picks a NIC that has an address of the given family.
 func (s *Scheduler) AcquireFor(f Family, skip map[string]struct{}) *Slot {
-	return s.acquire(f, skip, 0)
+	sl, _ := s.acquire(f, skip, 0)
+	return sl
 }
 
 // AcquireUDP is AcquireFor for a new UDP socket of the application whose own port is appPort.
@@ -525,18 +554,29 @@ func (s *Scheduler) AcquireFor(f Family, skip map[string]struct{}) *Slot {
 // that link: they are the same game reaching a new peer, relay or voice server, which would
 // otherwise go out through another link with another public address and latency.
 func (s *Scheduler) AcquireUDP(f Family, skip map[string]struct{}, appPort uint16) *Slot {
-	return s.acquire(f, skip, appPort)
+	sl, _ := s.acquire(f, skip, appPort)
+	return sl
 }
 
-// acquire picks a NIC for a new flow. appPort is the UDP application's port, or 0.
-func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16) *Slot {
+// A dial takes the address and interface index together under the lock. Update
+// replaces the address pair on reconnect, even if the IPs haven't changed.
+type dialPath struct {
+	addr              *slotAddr
+	index, candidates int
+}
+
+// acquire picks a NIC and counts untried candidates, including the chosen one,
+// so a TCP dial can leave time for failover. appPort is the UDP application's port, or 0.
+func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16) (*Slot, dialPath) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	// Tiers: 0 = probed up, 1 = not probed yet, 2 = probe failed or link error cooldown.
 	// Only the best non-empty tier is used, so a dead tether gets no flows but, if every NIC
 	// looks dead, flows still go somewhere rather than nowhere.
-	var tiers [3][]*Slot
+	var local [4]*Slot // the common case stays on the stack
+	pool := local[:0]
+	bestTier, candidates := 3, 0
 	for _, sl := range s.slots {
 		if !sl.present || sl.ip(f) == nil {
 			continue
@@ -551,17 +591,21 @@ func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16) 
 		case sl.state[f] == stateUp:
 			t = 0
 		}
-		tiers[t] = append(tiers[t], sl)
-	}
-	var pool []*Slot
-	for _, tier := range tiers {
-		if len(tier) > 0 {
-			pool = tier
-			break
+		if t < 2 {
+			candidates++
+		}
+		if t < bestTier {
+			bestTier, pool = t, pool[:0]
+		}
+		if t == bestTier {
+			pool = append(pool, sl)
 		}
 	}
 	if len(pool) == 0 {
-		return nil
+		return nil, dialPath{}
+	}
+	if candidates == 0 {
+		candidates = len(pool) // every adapter looks down, so try each as a last resort
 	}
 	var best *Slot
 	if s.gameMode && appPort != 0 {
@@ -594,7 +638,7 @@ func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16) 
 	best.active.Add(1)
 	best.actF[f].Add(1)
 	best.total.Add(1)
-	return best
+	return best, dialPath{best.addr.Load(), best.Index(), candidates}
 }
 
 // V6Usable reports whether any adapter can currently carry IPv6.
@@ -689,8 +733,12 @@ func (sl *Slot) carrying(f Family) bool {
 // Fail sidelines a NIC whose link itself is broken (for one address family).
 func (s *Scheduler) Fail(sl *Slot, f Family, cooldown time.Duration) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failLocked(sl, f, cooldown)
+}
+
+func (s *Scheduler) failLocked(sl *Slot, f Family, cooldown time.Duration) {
 	sl.downUntil[f] = s.now().Add(cooldown)
-	s.mu.Unlock()
 	sl.failed.Add(1)
 }
 

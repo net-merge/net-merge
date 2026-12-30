@@ -132,11 +132,18 @@ func classify(err error) dialClass {
 // DialTCP connects to host:port over one NIC, failing over to the others on link-level errors.
 // On success the caller owns the returned slot and must Relay or Release it.
 func (b *Balancer) DialTCP(ctx context.Context, host string, port int) (net.Conn, *Slot, Family, error) {
+	return b.dialTCP(ctx, host, port, (*net.Dialer).DialContext)
+}
+
+type tcpDialFunc func(*net.Dialer, context.Context, string, string) (net.Conn, error)
+
+func (b *Balancer) dialTCP(ctx context.Context, host string, port int, dial tcpDialFunc) (net.Conn, *Slot, Family, error) {
 	// The destination's family decides which NIC address is used; a host name stays IPv4.
 	f, network := Fam4, "tcp4"
 	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
 		f, network = Fam6, "tcp6"
 	}
+	address := net.JoinHostPort(host, strconv.Itoa(port))
 	tried := map[string]struct{}{}
 	rep := byte(repFailure)
 	var lastErr error = errors.New("no usable network adapter")
@@ -144,32 +151,57 @@ func (b *Balancer) DialTCP(ctx context.Context, host string, port int) (net.Conn
 		rep, lastErr = repNetUnreachable, errors.New("no usable IPv6 adapter")
 	}
 	for {
-		sl := b.S.AcquireFor(f, tried)
+		sl, path := b.S.acquire(f, tried, 0)
 		if sl == nil {
 			return nil, nil, f, &dialError{rep: rep, err: lastErr}
 		}
 		tried[sl.key] = struct{}{}
 		d := net.Dialer{
-			LocalAddr: &net.TCPAddr{IP: sl.ip(f)},              // binding the source IP pins the flow to this NIC
-			Control:   nics.ForceEgress(sl.Index(), f == Fam6), // and this forces egress even if the TUN's routes match
+			LocalAddr: &net.TCPAddr{IP: path.addr.ip(f)},       // binding the source IP pins the flow to this NIC
+			Control:   nics.ForceEgress(path.index, f == Fam6), // and this forces egress even if the TUN's routes match
 			Timeout:   b.ConnectTimeout,
 			KeepAlive: b.S.keepAlive(sl),
 		}
-		conn, err := d.DialContext(ctx, network, net.JoinHostPort(host, strconv.Itoa(port)))
+		// The TUN gives all attempts together five seconds. A silent link could
+		// exhaust that before the next adapter got a turn. Share the remaining
+		// time, keeping the dialer's own Timeout as an upper bound.
+		if deadline, ok := ctx.Deadline(); ok && path.candidates > 1 {
+			now := time.Now()
+			d.Deadline = now.Add(deadline.Sub(now) / time.Duration(path.candidates))
+		}
+		conn, err := dial(&d, ctx, network, address)
 		if err == nil {
 			return conn, sl, f, nil
 		}
 		b.S.ReleaseFor(sl, f)
 		c := classify(err)
-		if c.linkDown {
-			b.S.Fail(sl, f, b.FailCooldown)
-		} else if c.retry && ctx.Err() == nil { // not when the caller gave up: that says nothing about the link
-			b.S.Suspect(sl, f)
+		var dns *net.DNSError
+		if !d.Deadline.IsZero() && errors.As(err, &dns) && dns.Timeout() {
+			// A SOCKS hostname lookup shares this attempt's deadline. The
+			// resolver timing out is not evidence against the selected link.
+			c.retry = true
+		} else if c.retry && ctx.Err() == nil {
+			b.dialFailed(sl, f, path, c.linkDown)
 		}
 		rep, lastErr = c.rep, err
 		if !c.retry || ctx.Err() != nil {
 			return nil, nil, f, &dialError{rep: rep, err: err}
 		}
+	}
+}
+
+// A dial may finish after the adapter was unplugged and its slot reused.
+// Don't sideline the replacement or bring its next probe forward.
+func (b *Balancer) dialFailed(sl *Slot, f Family, path dialPath, linkDown bool) {
+	b.S.mu.Lock()
+	defer b.S.mu.Unlock()
+	if !sl.present || sl.addr.Load() != path.addr {
+		return
+	}
+	if linkDown {
+		b.S.failLocked(sl, f, b.FailCooldown)
+	} else {
+		b.S.suspectLocked(sl, f)
 	}
 }
 

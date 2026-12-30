@@ -62,13 +62,19 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
 - Each adapter and each address family is probed for real internet access. A tether with no data or a
   captive-portal Wi-Fi gets no flows; a recovered link rejoins within seconds.
 - Automatic balancing sends flows to the adapter with the lowest (busy flows + 1) / weight,
-  discounting TCP sockets with no data for two seconds. Connecting sockets still count as busy.
+  discounting TCP sockets with no data for two seconds. The scheduler counts idle sockets during
+  its regular sampling pass and adjusts the count on close. Connecting sockets still count as busy.
   Weights update every second from smoothed throughput estimates, separately for IPv4 and IPv6
   (a link can be fast over native IPv6 and slow over translated IPv4). Idle low estimates
-  recover up to half the best link's capacity, never to equal preference. Address changes
-  reset the affected family's estimate. Static weights retain least-open-flows scheduling;
-  scheduling respects health filtering, cooldowns and retry exclusions. Existing flows
+  recover up to half the best link's capacity, never to equal preference. For caps below the
+  measurement threshold (0.4 Mbit/s), the cap itself supplies the scheduling estimate.
+  Address changes reset the affected family's estimate. Reconnection resets both families.
+  Static weights retain least-open-flows scheduling. Existing flows
   stay pinned to their original adapter; no background speed tests are used.
+- TCP dials share the remaining connection deadline among untried adapters. A stalled first
+  attempt on two working links gets half the remaining time, and the second gets the rest.
+  Adapters marked down or in cooldown only share the budget when no other link is available.
+  A single eligible adapter keeps the full deadline subject to the per-dial timeout.
 - Phone hotspots (`internal/engine/phone.go`): a phone sharing its mobile data has no fan, and a radio
   that is woken by every probe, keep-alive and flow never rests. An iPhone hotspot is recognised by its
   address (Personal Hotspot always hands out an address in `172.20.10.0/28` with a /28 mask; both are

@@ -28,6 +28,9 @@ func socksReply(c net.Conn, rep byte) {
 // still sends until it closes too. Closing with bytes unread sends a reset, and Windows then drops the reply before it
 // is read. Not only the request: a client may already have sent its first data (a TLS hello) after the CONNECT.
 func socksRefuse(c net.Conn, rep byte) {
+	// A dial can consume the entire handshake deadline. Give the client
+	// a bounded chance to receive the failure code even then.
+	c.SetWriteDeadline(time.Now().Add(2 * time.Second))
 	socksReply(c, rep)
 	if hc, ok := c.(interface{ CloseWrite() error }); ok && hc.CloseWrite() == nil {
 		c.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -37,7 +40,8 @@ func socksRefuse(c net.Conn, rep byte) {
 }
 
 func (b *Balancer) handleSocks5(c net.Conn) {
-	c.SetDeadline(time.Now().Add(15 * time.Second))
+	deadline := time.Now().Add(15 * time.Second)
+	c.SetDeadline(deadline)
 
 	var hdr [2]byte
 	if _, err := io.ReadFull(c, hdr[:]); err != nil || hdr[0] != 0x05 || hdr[1] == 0 {
@@ -104,9 +108,9 @@ func (b *Balancer) handleSocks5(c net.Conn) {
 	}
 	port := int(binary.BigEndian.Uint16(p[:]))
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	up, sl, fam, err := b.DialTCP(ctx, host, port)
+	cancel()
 	if err != nil {
 		rep := byte(repFailure)
 		var de *dialError
