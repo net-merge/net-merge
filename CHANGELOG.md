@@ -7,9 +7,14 @@ entry here before pushing a version tag.
 
 ### Changed
 - Picking a connection stays fast even with thousands of idle TCP sockets open.
+- Automatic balancing steers new connections away from an uncapped link that slows down
+  across multiple transfers. It can use the link fully again as soon as its speed recovers.
 
 ### Fixed
 - If a connection stops answering, new TCP connections leave time to try another adapter.
+- After a successful retry, new connections briefly prefer the working adapter. An early timeout
+  on a phone now queues a health check even if no second connection times out.
+- Automatic IPv6 selection now accounts for adapters temporarily in cooldown.
 - A very low speed cap or an adapter waiting to recover no longer gives every link equal weight.
 - A reconnected adapter gets a fresh internet check. Late errors from its old connection no
   longer put the new one on hold.

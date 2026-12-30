@@ -67,8 +67,10 @@ type Slot struct {
 	cooling         bool // held at the cool rate, see cool
 	downUntil       [2]time.Time
 	lastIn, lastOut [2]int64
-	rateIn, rateOut [2]float64 // bytes/s over the last tick
-	peak            [2]float64 // observed capacity: max recent rateIn+rateOut
+	rateIn, rateOut [2]float64       // bytes/s over the last tick
+	peak            [2]float64       // observed capacity: max recent rateIn+rateOut
+	peakUpload      [2]bool          // direction of the last rising sample
+	slowFor         [2]time.Duration // sustained slowdown across several TCP transfers
 	flows           [2]map[*flowActivity]struct{}
 	idleFlows       [2]int64 // tracked sockets with no recent traffic, counted by Tick
 	udpFlows        [2]map[*udpFlowActivity]struct{}
@@ -325,6 +327,7 @@ func (s *Scheduler) Update(nics []nics.Nic) {
 				found.rateIn[f], found.rateOut[f] = 0, 0
 				found.lastIn[f], found.lastOut[f] = found.bytesIn[f].Load(), found.bytesOut[f].Load()
 				found.peak[f] = 0
+				found.peakUpload[f], found.slowFor[f] = false, 0
 				if s.auto {
 					found.weight[f] = 1
 				}
@@ -347,15 +350,43 @@ func (s *Scheduler) Update(nics []nics.Nic) {
 // A NIC counts as measured once it has carried this much (bytes/s, about 0.4 Mbit/s).
 const minMeasuredPeak = 50_000
 
-// The lowest automatic weight. Throughput only shows what a link was asked for: a link that carried
+// The normal automatic weight floor. Throughput only shows what a link was asked for: a link that carried
 // web pages while another carried a download looks 100x slower without being so. At 0.5 the
 // "slower" link still gets every third new flow, so a wrong estimate is corrected by real traffic
 // within seconds. (At 0.05 it needed twenty busy flows on the other link, which in practice meant
 // never: one unlucky early sample switched a link off for good, until merging was paused.)
 const minWeight = 0.5
 
+// A single slow server, idle sockets and a switch from downloading to
+// uploading are poor evidence that the link itself got slower. Require
+// several samples with multiple transfers still making progress.
+const slowdownWindow = 3 * time.Second
+
+// Require a fair share of busy flows to start, then allow new connections to
+// move away. Separate entry and recovery thresholds avoid switching back and
+// forth when the rate hovers around the cutoff.
+func (sl *Slot) sampleSlowdown(f Family, dt time.Duration, moving int, fairShare bool) {
+	in, out := sl.rateIn[f], sl.rateOut[f]
+	confirmed := sl.slowFor[f] >= slowdownWindow
+	threshold := 0.4
+	if confirmed {
+		threshold = 0.6
+	}
+	if moving < 2 || (!confirmed && !fairShare) || sl.limit.Load() != nil ||
+		(out > in) != sl.peakUpload[f] || in+out >= threshold*sl.peak[f] {
+		sl.slowFor[f] = 0
+		return
+	}
+	// A late tick is still just one sample.
+	sl.slowFor[f] = min(slowdownWindow, sl.slowFor[f]+min(dt, time.Second))
+}
+
+func (sl *Slot) usable(f Family, now time.Time) bool {
+	return sl.present && sl.ip(f) != nil && sl.state[f] != stateDown && !now.Before(sl.downUntil[f])
+}
+
 // Tick samples flow activity and throughput per family. Automatic weights follow
-// smoothed capacity estimates (floored at minWeight). Until all links are measured,
+// smoothed capacity estimates. Until all links are measured,
 // weights stay equal. Quiet links retain capacity, while stale low estimates
 // recover up to half the best link's capacity so they can be measured again.
 func (s *Scheduler) Tick(dt time.Duration) {
@@ -413,20 +444,24 @@ func (s *Scheduler) Tick(dt time.Duration) {
 		}
 		sl.linkIn, sl.linkOut, sl.linkPrimed = in, out, true
 	}
+	activity := make([]struct {
+		moving int
+		idle   bool
+	}, len(s.slots))
 	for _, f := range []Family{Fam4, Fam6} {
 		var maxPeak float64
 		live, measured := 0, true
-		idle := map[*Slot]bool{}
-		usable := func(sl *Slot) bool {
-			return sl.present && sl.ip(f) != nil && sl.state[f] != stateDown && !now.Before(sl.downUntil[f])
-		}
+		clear(activity)
 		// How many flows each link is moving data on, and the average over the live links.
 		var busySum, busyN int64
-		for _, sl := range s.slots {
+		for i, sl := range s.slots {
 			sl.idleFlows[f] = 0
 			for a := range sl.flows[f] {
 				n := a.bytes.Load()
 				if n != a.last {
+					if float64(n-a.last) >= (8<<10)*sec { // ignore keepalives and small requests
+						activity[i].moving++
+					}
 					a.idle = 0
 				} else {
 					a.idle += dt
@@ -436,12 +471,12 @@ func (s *Scheduler) Tick(dt time.Duration) {
 				}
 				a.last = n
 			}
-			if usable(sl) {
+			if sl.usable(f, now) {
 				busySum += sl.busy(f)
 				busyN++
 			}
 		}
-		for _, sl := range s.slots {
+		for i, sl := range s.slots {
 			in, out := sl.bytesIn[f].Load(), sl.bytesOut[f].Load()
 			sl.rateIn[f] = float64(in-sl.lastIn[f]) / sec
 			sl.rateOut[f] = float64(out-sl.lastOut[f]) / sec
@@ -456,7 +491,15 @@ func (s *Scheduler) Tick(dt time.Duration) {
 			// counts on a link carrying at least its share; a rising one always does (a link can't move
 			// more than it can carry).
 			fairShare := busyN == 0 || sl.busy(f)*busyN >= busySum
+			if s.auto && busyN > 1 && sl.usable(f, now) {
+				sl.sampleSlowdown(f, dt, activity[i].moving, fairShare)
+			} else {
+				sl.slowFor[f] = 0
+			}
 			if r >= minMeasuredPeak && r >= 0.05*sl.peak[f] && (r >= sl.peak[f] || fairShare) {
+				if r >= sl.peak[f] {
+					sl.peakUpload[f] = sl.rateOut[f] > sl.rateIn[f]
+				}
 				if sl.peak[f] == 0 {
 					sl.peak[f] = r
 				} else {
@@ -469,10 +512,10 @@ func (s *Scheduler) Tick(dt time.Duration) {
 					sl.peak[f] += (r - sl.peak[f]) * (1 - math.Exp(-sec/tau))
 				}
 			} else {
-				idle[sl] = true
+				activity[i].idle = true
 			}
 			sl.capPeak(f)
-			if !usable(sl) {
+			if !sl.usable(f, now) {
 				continue
 			}
 			live++
@@ -480,14 +523,14 @@ func (s *Scheduler) Tick(dt time.Duration) {
 		}
 		// An idle link may have a pessimistic estimate. Let it recover, but never
 		// raise it above half the best link just because no traffic is flowing.
-		for sl := range idle {
-			if usable(sl) && sl.peak[f] > 0 {
+		for i, sl := range s.slots {
+			if activity[i].idle && sl.usable(f, now) && sl.peak[f] > 0 {
 				sl.peak[f] = math.Min(sl.peak[f]*1.03, math.Max(sl.peak[f], 0.5*maxPeak))
 				sl.capPeak(f)
 			}
 		}
 		for _, sl := range s.slots {
-			if usable(sl) && sl.weightPeak(f) == 0 {
+			if sl.usable(f, now) && sl.weightPeak(f) == 0 {
 				measured = false
 				break
 			}
@@ -499,11 +542,15 @@ func (s *Scheduler) Tick(dt time.Duration) {
 			if !sl.present || sl.ip(f) == nil {
 				continue
 			}
-			if !usable(sl) || live < 2 || !measured || maxPeak <= 0 {
+			if !sl.usable(f, now) || live < 2 || !measured || maxPeak <= 0 {
 				sl.weight[f] = 1
 			} else {
 				floor := minWeight
-				if lim := sl.limitMbps(); lim > 0 { // slow because capped: the floor must not lift it
+				if sl.slowFor[f] >= slowdownWindow {
+					// Two ongoing transfers already let us observe recovery.
+					// Restore the normal floor as soon as that stops being true.
+					floor = 0.05
+				} else if lim := sl.limitMbps(); lim > 0 { // slow because capped: the floor must not lift it
 					floor = math.Max(0.05, math.Min(minWeight, lim*bytesPerMbit/maxPeak))
 				}
 				sl.weight[f] = math.Max(floor, sl.weightPeak(f)/maxPeak)
@@ -520,6 +567,11 @@ func (s *Scheduler) Tick(dt time.Duration) {
 // weights on every other adapter or become a learned speed once uncapped.
 func (sl *Slot) weightPeak(f Family) float64 {
 	if sl.peak[f] >= minMeasuredPeak {
+		// Temporarily schedule against delivered throughput. Keep the learned
+		// capacity so a recovery can take effect on the very next tick.
+		if sl.slowFor[f] >= slowdownWindow {
+			return math.Max(minMeasuredPeak, sl.rateIn[f]+sl.rateOut[f])
+		}
 		return sl.peak[f]
 	}
 	if ceiling := sl.limitMbps() * bytesPerMbit; ceiling > 0 && ceiling < minMeasuredPeak {
@@ -645,8 +697,9 @@ func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16) 
 func (s *Scheduler) V6Usable() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.now()
 	for _, sl := range s.slots {
-		if sl.present && sl.ip(Fam6) != nil && sl.state[Fam6] != stateDown {
+		if sl.usable(Fam6, now) {
 			return true
 		}
 	}
@@ -660,15 +713,13 @@ func (s *Scheduler) V6CoversAll() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	any6 := false
+	now := s.now()
 	for _, sl := range s.slots {
-		if !sl.present {
-			continue
-		}
-		has6 := sl.ip(Fam6) != nil && sl.state[Fam6] != stateDown
+		has6 := sl.usable(Fam6, now)
 		if has6 {
 			any6 = true
 		}
-		if sl.ip(Fam4) != nil && sl.state[Fam4] != stateDown && !has6 {
+		if sl.usable(Fam4, now) && !has6 {
 			return false
 		}
 	}
@@ -696,12 +747,13 @@ func (s *Scheduler) SetState(sl *Slot, f Family, up bool) {
 	if sl.probing[f].Load() && sl.lastProbe[f].IsZero() {
 		return
 	}
+	failure := sl.probedSuspect[f] || s.now().Sub(sl.timedOut[f]) < timedOutMemory
 	switch {
 	case up:
 		sl.state[f] = stateUp
 		sl.downUntil[f] = time.Time{}
 		sl.suspectResult(f, true)
-	case sl.busyCarrying() && (sl.carrying(f) || s.now().Sub(sl.timedOut[f]) >= timedOutMemory):
+	case sl.busyCarrying() && (sl.carrying(f) || !failure):
 		sl.recheck[f] = true
 		sl.probedSuspect[f] = false // says nothing either way
 	default:
@@ -710,8 +762,8 @@ func (s *Scheduler) SetState(sl *Slot, f Family, up bool) {
 	}
 }
 
-// timedOutMemory is how long a timed-out connection counts against its family's next probe: long
-// enough to reach it, as Suspect brings that probe within probeEveryUp.
+// A queued phone check may wait longer than this during backoff. In that
+// case probedSuspect preserves the timeout until the check actually runs.
 const timedOutMemory = 2 * probeEveryUp
 
 // busyCarrying reports whether net-merge is moving real data over the link: receiving it, or
@@ -725,9 +777,11 @@ func (sl *Slot) busyCarrying() bool {
 }
 
 // carrying is busyCarrying for one address family. The OS's counters behind the acknowledgement
-// check don't tell the families apart. The caller holds Scheduler.mu.
+// check don't tell the families apart. Subtract known downloads on the other
+// family before treating incoming bytes as ACKs. The caller holds Scheduler.mu.
 func (sl *Slot) carrying(f Family) bool {
-	return sl.rateIn[f] >= minMeasuredPeak || sl.rateOut[f] >= minMeasuredPeak && sl.linkRateIn >= sl.rateOut[f]/100
+	ackIn := sl.linkRateIn - sl.rateIn[1-f]
+	return sl.rateIn[f] >= minMeasuredPeak || sl.rateOut[f] >= minMeasuredPeak && ackIn >= sl.rateOut[f]/100
 }
 
 // Fail sidelines a NIC whose link itself is broken (for one address family).
@@ -738,6 +792,10 @@ func (s *Scheduler) Fail(sl *Slot, f Family, cooldown time.Duration) {
 }
 
 func (s *Scheduler) failLocked(sl *Slot, f Family, cooldown time.Duration) {
+	// A local link error is stronger evidence than a timeout at a remote
+	// server. Check again promptly, even on a phone in probe backoff.
+	sl.suspectWait[f] = 0
+	s.suspectLocked(sl, f)
 	sl.downUntil[f] = s.now().Add(cooldown)
 	sl.failed.Add(1)
 }

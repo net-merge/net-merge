@@ -68,6 +68,12 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
   (a link can be fast over native IPv6 and slow over translated IPv4). Idle low estimates
   recover up to half the best link's capacity, never to equal preference. For caps below the
   measurement threshold (0.4 Mbit/s), the cap itself supplies the scheduling estimate.
+  A busy uncapped link can slow down much faster than the estimate decays. If two or more
+  TCP transfers each move at least 8 KiB/s and the link falls below 40% of its estimate in
+  the same direction for three seconds, the scheduler temporarily uses the observed rate.
+  This requires at least an average share of busy flows to start. The normal weight floor
+  returns when the rate reaches 60% of the estimate or fewer than two transfers
+  are making that progress.
   Address changes reset the affected family's estimate. Reconnection resets both families.
   Static weights retain least-open-flows scheduling. Existing flows
   stay pinned to their original adapter; no background speed tests are used.
@@ -75,13 +81,16 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
   attempt on two working links gets half the remaining time, and the second gets the rest.
   Adapters marked down or in cooldown only share the budget when no other link is available.
   A single eligible adapter keeps the full deadline subject to the per-dial timeout.
+  When another adapter reaches the same destination after a timeout, the silent path
+  remains available as a fallback but gets up to four seconds to recover.
 - Phone hotspots (`internal/engine/phone.go`): a phone sharing its mobile data has no fan, and a radio
   that is woken by every probe, keep-alive and flow never rests. An iPhone hotspot is recognised by its
   address (Personal Hotspot always hands out an address in `172.20.10.0/28` with a /28 mask; both are
   checked, since `172.20.0.0/16` office networks can hand out `172.20.10.x` too) or its description
   (`iPhone USB`, `Apple Mobile Device Ethernet`, `ipheth`); `-phone` adds others. For those links, always:
-  a healthy phone is probed every 2 minutes instead of every 15 s, not at all while traffic arrives over
-  it (that proves the same), and at once after a connect timeout; idle upstream sockets on it use a
+  a healthy phone is probed every 2 minutes and incoming traffic can stand in for a routine check.
+  A connect timeout queues a check even during that interval. Successful timeout-driven checks
+  increase the minimum interval from 15 seconds up to 2 minutes. Idle upstream sockets use a
   2-minute TCP keep-alive instead of 30 s; and a new flow skips the phone when other links in its tier
   are measured, at least as fast as the phone for that address family (`peak`), and carry fewer than 3
   busy flows and less than 1 Mbit/s. A faster or unmeasured phone is scheduled as usual, so none of this
@@ -127,7 +136,11 @@ and autostart. OS-specific code lives in `_windows.go` / `_linux.go` / `_darwin.
 Nix package and NixOS module are in `nix/`; after changing Go dependencies, update `vendorHash` in
 `nix/package.nix` (`nix build` prints the new one).
 
-`go test -run xxx -bench Relay ./...` measures the relay data path (about 3 GB/s over loopback).
+Use `go test -run '^$' -bench Relay -benchtime=8192x ./internal/engine` for uncapped SOCKS
+throughput with one and eight streams. For the TCP download leg through the tunnel, use
+`go test -run '^$' -bench TUNDownload -benchtime=512x ./internal/tun`. This connects a
+loopback server to an in-memory gVisor TCP stack and checks byte counts at both ends.
+Each iteration transfers 256 KiB. Neither benchmark changes routes or measures WAN speed.
 
 Don't benchmark against speed.cloudflare.com repeatedly: it rate-limits the IP (HTTP 429) after a few
 large downloads and the numbers become meaningless.

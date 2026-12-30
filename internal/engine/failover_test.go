@@ -51,7 +51,63 @@ func TestDialTCPReservesTimeForFailover(t *testing.T) {
 		if first.active.Load() != 0 || !first.suspect[Fam4] {
 			t.Fatal("timed-out link should be released and due for a probe")
 		}
+		// A new request should not pay for the same timeout. The silent
+		// adapter is still an option if the backup cannot be used.
+		if next := s.Acquire(nil); next != backup {
+			t.Fatal("next connection would repeat the timeout")
+		}
+		s.Release(backup)
+		if next := s.Acquire(map[string]struct{}{backup.key: {}}); next != first {
+			t.Fatal("no last-resort path")
+		}
+		s.Release(first)
+		time.Sleep(probeEveryDown)
+		if next := s.Acquire(nil); next != first {
+			t.Fatal("short retry cooldown did not expire")
+		}
+		s.Release(first)
 	})
+}
+
+func TestFailoverDoesNotPenalizeWorkingLink(t *testing.T) {
+	for _, scenario := range []string{"both fail", "downloading", "probe passed", "reattached"} {
+		t.Run(scenario, func(t *testing.T) {
+			n := nic("first", "10.0.0.1", 1)
+			m := nic("backup", "10.0.0.2", 1)
+			s := NewScheduler([]nics.Nic{n, m})
+			first := s.slots[0]
+			s.SetState(first, Fam4, true)
+			if scenario == "downloading" {
+				first.rateIn[Fam4] = 1_000_000
+			}
+			client, server := net.Pipe()
+			defer client.Close()
+			defer server.Close()
+			calls := 0
+			dial := func(*net.Dialer, context.Context, string, string) (net.Conn, error) {
+				calls++
+				if calls == 1 || scenario == "both fail" {
+					return nil, context.DeadlineExceeded
+				}
+				switch scenario {
+				case "probe passed":
+					s.SetState(first, Fam4, true)
+				case "reattached":
+					n.Index++
+					s.Update([]nics.Nic{n, m})
+					s.Suspect(first, Fam4)
+				}
+				return client, nil
+			}
+			_, sl, f, err := NewBalancer(s).dialTCP(t.Context(), "192.0.2.1", 443, dial)
+			if err == nil {
+				s.ReleaseFor(sl, f)
+			}
+			if calls != 2 || (err != nil) != (scenario == "both fail") || !first.downUntil[Fam4].IsZero() {
+				t.Fatalf("attempts %d, result %v, cooldown %v", calls, err, first.downUntil[Fam4])
+			}
+		})
+	}
 }
 
 func TestDialTCPKeepsTimeoutWithoutAnAlternativeOrDeadline(t *testing.T) {

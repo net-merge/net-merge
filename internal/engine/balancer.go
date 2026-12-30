@@ -145,6 +145,8 @@ func (b *Balancer) dialTCP(ctx context.Context, host string, port int, dial tcpD
 	}
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 	tried := map[string]struct{}{}
+	var silent *Slot
+	var silentAddr *slotAddr
 	rep := byte(repFailure)
 	var lastErr error = errors.New("no usable network adapter")
 	if f == Fam6 {
@@ -171,6 +173,9 @@ func (b *Balancer) dialTCP(ctx context.Context, host string, port int, dial tcpD
 		}
 		conn, err := dial(&d, ctx, network, address)
 		if err == nil {
+			if silent != nil {
+				b.preferBackup(silent, silentAddr, f)
+			}
 			return conn, sl, f, nil
 		}
 		b.S.ReleaseFor(sl, f)
@@ -182,11 +187,30 @@ func (b *Balancer) dialTCP(ctx context.Context, host string, port int, dial tcpD
 			c.retry = true
 		} else if c.retry && ctx.Err() == nil {
 			b.dialFailed(sl, f, path, c.linkDown)
+			if !c.linkDown {
+				silent, silentAddr = sl, path.addr
+			}
 		}
 		rep, lastErr = c.rep, err
 		if !c.retry || ctx.Err() != nil {
 			return nil, nil, f, &dialError{rep: rep, err: err}
 		}
+	}
+}
+
+// A timeout alone could be the server. If the same dial succeeds over
+// another adapter, spare the next few connections a repeat of that wait.
+// Keep the silent path as a fallback and never extend a hard failure's cooldown.
+func (b *Balancer) preferBackup(sl *Slot, addr *slotAddr, f Family) {
+	b.S.mu.Lock()
+	defer b.S.mu.Unlock()
+	failed := sl.timedOut[f]
+	if !sl.present || sl.addr.Load() != addr || failed.IsZero() || sl.heard[f].After(failed) || sl.carrying(f) {
+		return
+	}
+	until := failed.Add(min(probeEveryDown, b.FailCooldown))
+	if until.After(sl.downUntil[f]) {
+		sl.downUntil[f] = until
 	}
 }
 

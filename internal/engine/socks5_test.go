@@ -49,7 +49,7 @@ func needLoopbackAliases(t testing.TB) {
 	}
 }
 
-func startProxy(t *testing.T, nics []nics.Nic) (*Scheduler, string) {
+func startProxy(t testing.TB, nics []nics.Nic) (*Scheduler, string) {
 	t.Helper()
 	needLoopbackAliases(t)
 	s := NewScheduler(nics)
@@ -70,24 +70,33 @@ type socksConn struct {
 	rep byte
 }
 
-func socksConnect(t *testing.T, proxy string, port int) *socksConn {
+func socksConnect(t testing.TB, proxy string, port int) *socksConn {
 	t.Helper()
-	c, err := net.Dial("tcp4", proxy)
+	c, err := net.DialTimeout("tcp4", proxy, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	c.SetDeadline(time.Now().Add(5 * time.Second))
-	c.Write([]byte{5, 1, 0})
+	if err := c.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+		t.Fatal(err)
+	}
 	r := bufio.NewReader(c)
 	greet := make([]byte, 2)
 	if _, err := io.ReadFull(r, greet); err != nil || greet[0] != 5 || greet[1] != 0 {
 		t.Fatalf("bad greeting reply %v %v", greet, err)
 	}
-	c.Write([]byte{5, 1, 0, 1, 127, 0, 0, 1, byte(port >> 8), byte(port)})
+	if _, err := c.Write([]byte{5, 1, 0, 1, 127, 0, 0, 1, byte(port >> 8), byte(port)}); err != nil {
+		t.Fatal(err)
+	}
 	resp := make([]byte, 10)
 	if _, err := io.ReadFull(r, resp); err != nil {
 		t.Fatal(err)
+	}
+	if resp[0] != 5 || resp[2] != 0 || resp[3] != 1 {
+		t.Fatalf("bad SOCKS CONNECT reply %v", resp)
 	}
 	return &socksConn{Conn: c, r: r, rep: resp[1]}
 }
@@ -337,58 +346,68 @@ func TestHalfCloseStillDeliversReply(t *testing.T) {
 
 // Raw relay throughput through the proxy over loopback (the CPU ceiling of the data path).
 func benchRelay(b *testing.B, streams int) {
-	needLoopbackAliases(b)
-	ln, _ := net.Listen("tcp4", "127.0.0.1:0")
-	defer ln.Close()
-	chunk := make([]byte, 256<<10)
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() { // source: writes until the client hangs up
-				defer c.Close()
-				for {
-					if _, err := c.Write(chunk); err != nil {
-						return
-					}
-				}
-			}()
-		}
-	}()
-	s := NewScheduler([]nics.Nic{nic("a", "127.0.0.2", 1), nic("b", "127.0.0.3", 1)})
-	pl, _ := net.Listen("tcp4", "127.0.0.1:0")
-	defer pl.Close()
-	go ServeSocks5(pl, NewBalancer(s))
-
-	port := ln.Addr().(*net.TCPAddr).Port
-	conns := make([]net.Conn, streams)
-	for i := range conns {
-		c, _ := net.Dial("tcp4", pl.Addr().String())
-		c.Write([]byte{5, 1, 0})
-		io.ReadFull(c, make([]byte, 2))
-		c.Write([]byte{5, 1, 0, 1, 127, 0, 0, 1, byte(port >> 8), byte(port)})
-		io.ReadFull(c, make([]byte, 10))
-		conns[i] = c
+	_, proxy := startProxy(b, []nics.Nic{nic("a", "127.0.0.2", 1), nic("b", "127.0.0.3", 1)})
+	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		b.Fatal(err)
 	}
-	per := int64(b.N) / int64(streams)
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+	clients := make([]*socksConn, streams)
+	sources := make([]net.Conn, streams)
+	for i := range clients {
+		c := socksConnect(b, proxy, port)
+		if c.rep != repOK {
+			b.Fatalf("stream %d: SOCKS CONNECT failed with reply %d", i, c.rep)
+		}
+		if err := ln.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			b.Fatal(err)
+		}
+		src, err := ln.Accept()
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.Cleanup(func() { src.Close() })
+		deadline := time.Now().Add(time.Minute)
+		if err := src.SetWriteDeadline(deadline); err != nil {
+			b.Fatal(err)
+		}
+		if err := c.SetReadDeadline(deadline); err != nil {
+			b.Fatal(err)
+		}
+		clients[i], sources[i] = c, src
+	}
+
+	// Start the sources inside the timed region so no bytes are pre-buffered.
+	chunk := make([]byte, 256<<10)
+	done := make(chan error, 2*streams)
 	b.SetBytes(int64(len(chunk)))
 	b.ResetTimer()
-	done := make(chan struct{}, streams)
-	for _, c := range conns {
+	for i, c := range clients {
+		n := b.N / streams
+		if i < b.N%streams {
+			n++
+		}
 		go func() {
-			io.CopyN(io.Discard, c, per*int64(len(chunk)))
-			done <- struct{}{}
+			for range n {
+				if _, err := sources[i].Write(chunk); err != nil {
+					done <- err
+					return
+				}
+			}
+			done <- nil
+		}()
+		go func() {
+			_, err := io.CopyN(io.Discard, c.r, int64(n)*int64(len(chunk)))
+			done <- err
 		}()
 	}
-	for range conns {
-		<-done
+	for range 2 * streams {
+		if err := <-done; err != nil {
+			b.Fatal(err)
+		}
 	}
 	b.StopTimer()
-	for _, c := range conns {
-		c.Close()
-	}
 }
 
 func BenchmarkRelay1Stream(b *testing.B)  { benchRelay(b, 1) }
