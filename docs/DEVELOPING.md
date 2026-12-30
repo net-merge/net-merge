@@ -18,7 +18,7 @@ net-merge version
 ```
 
 Flags for `tray`/`run`/`socks`: `-include "WiFi,Ethernet"` (only these adapters), `-weight "Name=3"`
-(fixed weight instead of measured), `-ipv6 auto|on|off`, `-mtu 9000` (virtual adapter MTU, see below),
+(fixed weight instead of measured), `-ipv6 auto|on|off`, `-mtu 10752` (virtual adapter MTU, see below),
 `-pprof 127.0.0.1:6060` (Go profiler, loopback only), `-log file`, `-phone-cooling` (hold a phone hotspot
 to `-phone-cool` after long heavy use; default: the tray's saved choice, off unless ticked), `-phone-cool 20`
 (Mbit/s for that, 0 = never), `-phone "Name"` (treat this adapter as a phone hotspot too).
@@ -53,9 +53,11 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
 - Flows entering the TUN are terminated in a userland TCP/IP stack (tun2socks/gVisor) and re-dialed from
   a chosen adapter: the socket is bound to that adapter's source IP and forced out of it with
   `IP_UNICAST_IF` (Windows), `SO_BINDTOIFINDEX` (Linux) or `IP_BOUND_IF` (macOS, plus a scoped default route per adapter so the bound lookup still works), so it can never loop back into the TUN.
-- The virtual adapter runs at MTU 9000 (both the OS and the userland stack). Its traffic never leaves
-  the machine, so the links' 1500 doesn't apply, and bigger packets cost far less CPU: measured about
-  3x less CPU per Mbit/s than at 1500 (0.18 vs 0.54 cores per 100 Mbit/s). `-mtu` changes it.
+- The virtual adapter and the userland TCP stack use MTU 10752. This fits 10 KiB of payload
+  plus room for TCP and IP headers per segment. A full 20 KiB relay write takes two segments.
+  Larger MTUs also increase the buffer allocated for small incoming packets, including ACKs.
+  The virtual packets stay on the machine. Physical links use their own MTUs. Use `-mtu 9000`
+  to select the previous value.
 - Adapters are detected automatically and re-scanned every 3 s. Only real hardware with a default route
   is used (on Linux: interfaces backed by a device in sysfs, with a default route in any routing table; on macOS: `enN` interfaces and TetherKit's `fethN`, with a default route): tunnels, VPNs (Tailscale, WireGuard, ...), virtual switches and LAN-only adapters are skipped
   (`net-merge list` shows why).
@@ -74,6 +76,11 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
   This requires at least an average share of busy flows to start. The normal weight floor
   returns when the rate reaches 60% of the estimate or fewer than two transfers
   are making that progress.
+  When a healthy link and the fastest link each sustain at least 60% of their
+  estimated throughput in the same direction for three seconds across multiple
+  TCP transfers, weights can follow their speed ratio down to 0.05. This lets a
+  stable 100/25 Mbit/s pair divide twenty parallel transfers 16/4. A single slow
+  transfer or an idle link still gets the normal 0.5 floor.
   Address changes reset the affected family's estimate. Reconnection resets both families.
   Static weights retain least-open-flows scheduling. Existing flows
   stay pinned to their original adapter; no background speed tests are used.
@@ -138,8 +145,11 @@ Nix package and NixOS module are in `nix/`; after changing Go dependencies, upda
 
 Use `go test -run '^$' -bench Relay -benchtime=8192x ./internal/engine` for uncapped SOCKS
 throughput with one and eight streams. For the TCP download leg through the tunnel, use
-`go test -run '^$' -bench TUNDownload -benchtime=512x ./internal/tun`. This connects a
-loopback server to an in-memory gVisor TCP stack and checks byte counts at both ends.
+`go test -run '^$' -bench TUN -cpu 4 -benchtime=1024x -count 5 ./internal/tun`.
+`BenchmarkTUNDownload` measures one path. `BenchmarkTUNHealthy` uses two loopback
+addresses and verifies that both carry equal byte counts. The virtual TCP endpoints
+use fixed ports and dispatcher seeds for reproducible worker assignment. The segment
+count includes acknowledgements from the virtual receiver.
 Each iteration transfers 256 KiB. Neither benchmark changes routes or measures WAN speed.
 
 Don't benchmark against speed.cloudflare.com repeatedly: it rate-limits the IP (HTTP 429) after a few

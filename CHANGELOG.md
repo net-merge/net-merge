@@ -6,6 +6,10 @@ entry here before pushing a version tag.
 ## [Unreleased]
 
 ### Changed
+- The virtual adapter now uses an MTU of 10752 by default. A full 20 KiB download
+  chunk fits into two TCP segments instead of three. Physical adapter settings stay unchanged.
+- When two healthy links sustain parallel transfers at different speeds, automatic balancing
+  gives the faster one a proportional share of new connections.
 - Picking a connection stays fast even with thousands of idle TCP sockets open.
 - Automatic balancing steers new connections away from an uncapped link that slows down
   across multiple transfers. It can use the link fully again as soon as its speed recovers.

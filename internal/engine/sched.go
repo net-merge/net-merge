@@ -71,6 +71,7 @@ type Slot struct {
 	peak            [2]float64       // observed capacity: max recent rateIn+rateOut
 	peakUpload      [2]bool          // direction of the last rising sample
 	slowFor         [2]time.Duration // sustained slowdown across several TCP transfers
+	steadyFor       [2]time.Duration // multiple transfers sustaining the measured rate
 	flows           [2]map[*flowActivity]struct{}
 	idleFlows       [2]int64 // tracked sockets with no recent traffic, counted by Tick
 	udpFlows        [2]map[*udpFlowActivity]struct{}
@@ -109,6 +110,14 @@ func (s *Scheduler) untrack(sl *Slot, f Family, a *flowActivity) {
 		sl.idleFlows[f]--
 	}
 	delete(sl.flows[f], a)
+	// A batch may finish and another start between ticks. Give a lightly
+	// loaded link a chance to be measured again immediately.
+	if sl.steadyFor[f] != 0 && len(sl.flows[f])-int(sl.idleFlows[f]) < 2 {
+		sl.steadyFor[f] = 0
+		if s.auto && sl.limit.Load() == nil {
+			sl.weight[f] = math.Max(minWeight, sl.weight[f])
+		}
+	}
 	s.mu.Unlock()
 }
 
@@ -328,6 +337,7 @@ func (s *Scheduler) Update(nics []nics.Nic) {
 				found.lastIn[f], found.lastOut[f] = found.bytesIn[f].Load(), found.bytesOut[f].Load()
 				found.peak[f] = 0
 				found.peakUpload[f], found.slowFor[f] = false, 0
+				found.steadyFor[f] = 0
 				if s.auto {
 					found.weight[f] = 1
 				}
@@ -365,20 +375,26 @@ const slowdownWindow = 3 * time.Second
 // Require a fair share of busy flows to start, then allow new connections to
 // move away. Separate entry and recovery thresholds avoid switching back and
 // forth when the rate hovers around the cutoff.
-func (sl *Slot) sampleSlowdown(f Family, dt time.Duration, moving int, fairShare bool) {
+func (sl *Slot) sampleTransfers(f Family, dt time.Duration, moving int, fairShare bool) {
 	in, out := sl.rateIn[f], sl.rateOut[f]
+	// A late tick is still just one sample.
+	step := min(dt, time.Second)
+	parallel := moving >= 2 && sl.limit.Load() == nil && (sl.peak[f] == 0 || (out > in) == sl.peakUpload[f])
+	if parallel && in+out >= minMeasuredPeak && in+out >= 0.6*sl.peak[f] {
+		sl.steadyFor[f] = min(slowdownWindow, sl.steadyFor[f]+step)
+	} else {
+		sl.steadyFor[f] = 0
+	}
 	confirmed := sl.slowFor[f] >= slowdownWindow
 	threshold := 0.4
 	if confirmed {
 		threshold = 0.6
 	}
-	if moving < 2 || (!confirmed && !fairShare) || sl.limit.Load() != nil ||
-		(out > in) != sl.peakUpload[f] || in+out >= threshold*sl.peak[f] {
+	if !parallel || (!confirmed && !fairShare) || in+out >= threshold*sl.peak[f] {
 		sl.slowFor[f] = 0
 		return
 	}
-	// A late tick is still just one sample.
-	sl.slowFor[f] = min(slowdownWindow, sl.slowFor[f]+min(dt, time.Second))
+	sl.slowFor[f] = min(slowdownWindow, sl.slowFor[f]+step)
 }
 
 func (sl *Slot) usable(f Family, now time.Time) bool {
@@ -450,6 +466,7 @@ func (s *Scheduler) Tick(dt time.Duration) {
 	}, len(s.slots))
 	for _, f := range []Family{Fam4, Fam6} {
 		var maxPeak float64
+		var steadyDown, steadyUp float64
 		live, measured := 0, true
 		clear(activity)
 		// How many flows each link is moving data on, and the average over the live links.
@@ -492,9 +509,9 @@ func (s *Scheduler) Tick(dt time.Duration) {
 			// more than it can carry).
 			fairShare := busyN == 0 || sl.busy(f)*busyN >= busySum
 			if s.auto && busyN > 1 && sl.usable(f, now) {
-				sl.sampleSlowdown(f, dt, activity[i].moving, fairShare)
+				sl.sampleTransfers(f, dt, activity[i].moving, fairShare)
 			} else {
-				sl.slowFor[f] = 0
+				sl.slowFor[f], sl.steadyFor[f] = 0, 0
 			}
 			if r >= minMeasuredPeak && r >= 0.05*sl.peak[f] && (r >= sl.peak[f] || fairShare) {
 				if r >= sl.peak[f] {
@@ -520,6 +537,13 @@ func (s *Scheduler) Tick(dt time.Duration) {
 			}
 			live++
 			maxPeak = math.Max(maxPeak, sl.weightPeak(f))
+			if sl.steadyFor[f] >= slowdownWindow {
+				if sl.peakUpload[f] {
+					steadyUp = math.Max(steadyUp, sl.peak[f])
+				} else {
+					steadyDown = math.Max(steadyDown, sl.peak[f])
+				}
+			}
 		}
 		// An idle link may have a pessimistic estimate. Let it recover, but never
 		// raise it above half the best link just because no traffic is flowing.
@@ -546,9 +570,14 @@ func (s *Scheduler) Tick(dt time.Duration) {
 				sl.weight[f] = 1
 			} else {
 				floor := minWeight
-				if sl.slowFor[f] >= slowdownWindow {
-					// Two ongoing transfers already let us observe recovery.
-					// Restore the normal floor as soon as that stops being true.
+				peer := steadyDown
+				if sl.peakUpload[f] {
+					peer = steadyUp
+				}
+				// The normal floor overbooks a healthy 4:1 pair at 2:1.
+				// Trust the measured ratio only while both links sustain
+				// parallel transfers in the same direction.
+				if sl.slowFor[f] >= slowdownWindow || sl.steadyFor[f] >= slowdownWindow && peer == maxPeak {
 					floor = 0.05
 				} else if lim := sl.limitMbps(); lim > 0 { // slow because capped: the floor must not lift it
 					floor = math.Max(0.05, math.Min(minWeight, lim*bytesPerMbit/maxPeak))

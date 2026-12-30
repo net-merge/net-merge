@@ -3,8 +3,10 @@ package tun
 import (
 	"context"
 	"io"
+	"math/rand"
 	"net"
 	"net/netip"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,10 +24,30 @@ import (
 	"net-merge/internal/nics"
 )
 
+// A random TCP dispatcher seed can put the two endpoints on the same
+// gVisor worker in one run and different workers in the next. Fix the seed
+// and ports for the virtual endpoints only. Stack requires a safe source.
+type benchSource struct {
+	mu  sync.Mutex
+	src rand.Source
+}
+
+func (r *benchSource) Seed(seed int64) {
+	r.mu.Lock()
+	r.src.Seed(seed)
+	r.mu.Unlock()
+}
+func (r *benchSource) Int63() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.src.Int63()
+}
+
 // A virtual app and its end of the TUN relay, entirely inside gVisor.
-func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn) {
+func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn, *tcpip.StatCounter) {
 	b.Helper()
 	s := stack.New(stack.Options{
+		RandSource:         &benchSource{src: rand.NewSource(1)},
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
 	})
@@ -48,7 +70,9 @@ func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn) {
 	defer ln.Close()
 	stop := context.AfterFunc(ctx, ln.Shutdown)
 	defer stop()
-	app, err := gonet.DialContextTCP(ctx, s, addr, ipv4.ProtocolNumber)
+	client := addr
+	client.Port++
+	app, err := gonet.DialTCPWithBind(ctx, s, client, addr, ipv4.ProtocolNumber)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -58,79 +82,131 @@ func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn) {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { c.Close() })
-	return &tcpConn{TCPConn: c.(*gonet.TCPConn)}, app
+	return &tcpConn{TCPConn: c.(*gonet.TCPConn)}, app, s.Stats().TCP.SegmentsSent
 }
 
-// BenchmarkTUNDownload runs the TCP download leg from a real loopback socket
-// through the pinned connection and tun2socks' copy path to the virtual app.
-// It requires no driver, routes or internet access. Each iteration adds 256 KiB
-// to one continuous transfer, e.g. -bench BenchmarkTUNDownload -benchtime=256x.
-func BenchmarkTUNDownload(b *testing.B) {
+// The download leg uses the pinned connection, the tun2socks tracker and
+// its normal copy buffer. One operation delivers 256 KiB in total. Each
+// path has its own virtual receiver and shares one automatic scheduler.
+func BenchmarkTUNDownload(b *testing.B) { benchTUNDownload(b, 1) }
+func BenchmarkTUNHealthy(b *testing.B)  { benchTUNDownload(b, 2) }
+
+func benchTUNDownload(b *testing.B, count int) {
+	perPath := (256 << 10) / count
 	ctx, cancel := context.WithTimeout(b.Context(), 10*time.Second)
 	defer cancel()
-	dst, app := relayPair(b, ctx)
 	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		b.Fatal(err)
 	}
 	defer ln.Close()
-	if err := ln.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+	deadline, _ := ctx.Deadline()
+	if err := ln.SetDeadline(deadline); err != nil {
 		b.Fatal(err)
 	}
-	s := engine.NewScheduler([]nics.Nic{{Name: "loopback", IP: net.IPv4(127, 0, 0, 1), Weight: 1}})
-	meta := &M.Metadata{Network: M.TCP, DstIP: netip.MustParseAddr("127.0.0.1"), DstPort: uint16(ln.Addr().(*net.TCPAddr).Port)}
-	remote, err := (tunProxy{engine.NewBalancer(s)}).DialContext(ctx, meta)
-	if err != nil {
-		b.Fatal(err)
+	links := []nics.Nic{
+		{Name: "a", IP: net.IPv4(127, 0, 0, 1), Weight: 1},
+		{Name: "b", IP: net.IPv4(127, 0, 0, 2), Weight: 1},
 	}
-	src := statistic.NewTCPTracker(remote, meta, statistic.DefaultManager)
-	defer src.Close()
-	producer, err := ln.AcceptTCP()
-	if err != nil {
-		b.Fatal(err)
+	s := engine.NewScheduler(links[:count])
+	s.SetAuto(true)
+	proxy := tunProxy{engine.NewBalancer(s)}
+	type path struct {
+		counter                              *tcpip.StatCounter
+		initial                              uint64
+		producer                             *net.TCPConn
+		src, app                             net.Conn
+		dst                                  *tcpConn
+		relayed, received                    int64
+		sendErr, relayErr, closeErr, recvErr error
 	}
-	defer producer.Close()
-	deadline := time.Now().Add(time.Minute)
-	for _, c := range []net.Conn{producer, src, dst, app} {
-		if err := c.SetDeadline(deadline); err != nil {
+	paths := make([]path, count)
+	seen := make(map[string]bool)
+	for i := range paths {
+		p := &paths[i]
+		p.dst, p.app, p.counter = relayPair(b, ctx)
+		p.initial = p.counter.Value()
+		meta := &M.Metadata{Network: M.TCP, DstIP: netip.MustParseAddr("127.0.0.1"), DstPort: uint16(ln.Addr().(*net.TCPAddr).Port)}
+		remote, err := proxy.DialContext(ctx, meta)
+		if err != nil {
 			b.Fatal(err)
 		}
+		p.src = statistic.NewTCPTracker(remote, meta, statistic.DefaultManager)
+		defer p.src.Close()
+		p.producer, err = ln.AcceptTCP()
+		if err != nil {
+			b.Fatal(err)
+		}
+		defer p.producer.Close()
+		ip := p.producer.RemoteAddr().(*net.TCPAddr).IP.String()
+		if seen[ip] || (ip != "127.0.0.1" && ip != "127.0.0.2") {
+			b.Fatalf("unexpected or repeated source %s", ip)
+		}
+		seen[ip] = true
 	}
 
-	chunk := make([]byte, 256<<10)
-	want := int64(len(chunk)) * int64(b.N)
-	buf := buffer.Get(buffer.RelayBufferSize)
-	defer buffer.Put(buf)
-	sent := make(chan error, 1)
-	type result struct {
-		n   int64
-		err error
-	}
-	received := make(chan result, 1)
-	b.SetBytes(int64(len(chunk)))
-	b.ResetTimer()
-	go func() {
-		for range b.N {
-			if _, err := producer.Write(chunk); err != nil {
-				producer.Close()
-				sent <- err
-				return
+	chunk := make([]byte, perPath)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	deadline = time.Now().Add(time.Minute)
+	for i := range paths {
+		p := &paths[i]
+		for _, c := range []net.Conn{p.producer, p.src, p.dst, p.app} {
+			if err := c.SetDeadline(deadline); err != nil {
+				b.Fatal(err)
 			}
 		}
-		sent <- producer.CloseWrite()
-	}()
-	go func() {
-		n, err := io.CopyBuffer(struct{ io.Writer }{io.Discard}, app, make([]byte, len(chunk)))
-		received <- result{n, err}
-	}()
-	n, err := io.CopyBuffer(dst, src, buf)
-	closeErr := dst.CloseWrite()
-	r, sendErr := <-received, <-sent
-	b.StopTimer()
-	if err != nil || sendErr != nil || closeErr != nil || r.err != nil {
-		b.Fatalf("send %v, copy %v, half-close %v, receive %v", sendErr, err, closeErr, r.err)
 	}
-	if counted := s.Snapshot()[0].BytesIn; n != want || r.n != want || counted != want {
-		b.Fatalf("relayed %d, received %d, accounted %d, want %d", n, r.n, counted, want)
+	for i := range paths {
+		p := &paths[i]
+		buf := buffer.Get(buffer.RelayBufferSize)
+		defer buffer.Put(buf)
+		sink := make([]byte, 256<<10)
+		wg.Go(func() {
+			<-start
+			for range b.N {
+				if _, err := p.producer.Write(chunk); err != nil {
+					p.sendErr = err
+					p.producer.Close()
+					return
+				}
+			}
+			p.sendErr = p.producer.CloseWrite()
+		})
+		wg.Go(func() {
+			<-start
+			p.relayed, p.relayErr = io.CopyBuffer(p.dst, p.src, buf)
+			p.closeErr = p.dst.CloseWrite()
+		})
+		wg.Go(func() {
+			<-start
+			p.received, p.recvErr = io.CopyBuffer(struct{ io.Writer }{io.Discard}, p.app, sink)
+		})
+	}
+	b.SetBytes(int64(perPath * len(paths)))
+	b.ResetTimer()
+	close(start)
+	wg.Wait()
+	b.StopTimer()
+	want := int64(b.N) * int64(perPath)
+	var segments uint64
+	for i, p := range paths {
+		segments += p.counter.Value() - p.initial
+		if p.sendErr != nil || p.relayErr != nil || p.closeErr != nil || p.recvErr != nil {
+			b.Fatalf("path %d: send %v, relay %v, half-close %v, receive %v", i, p.sendErr, p.relayErr, p.closeErr, p.recvErr)
+		}
+		if p.relayed != want || p.received != want {
+			b.Fatalf("path %d: relayed %d, received %d, want %d", i, p.relayed, p.received, want)
+		}
+	}
+	b.ReportMetric(float64(segments)*(1<<20)/float64(want*int64(len(paths))), "segments/MiB")
+	stats := s.Snapshot()
+	if len(stats) != len(paths) {
+		b.Fatalf("got %d slots for %d paths", len(stats), len(paths))
+	}
+	for _, st := range stats {
+		if !seen[st.IP] || st.BytesIn != want || st.LimitMbps != 0 {
+			b.Fatalf("source %s: accounted %d, want %d, cap %g Mbit/s", st.IP, st.BytesIn, want, st.LimitMbps)
+		}
 	}
 }

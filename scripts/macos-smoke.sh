@@ -39,7 +39,7 @@ sleep 4 # let the internet probes finish
 tun=$(ifconfig -l | tr ' ' '\n' | grep '^utun' | while read -r i; do ifconfig "$i" | grep -qE 'inet 198\.1[89]\.[0-9]+\.1 ' && echo "$i"; done)
 [ -n "$tun" ] && pass "utun $tun has an address in 198.18.0.0/15" || fail "no utun with an address in 198.18.0.0/15"
 mtu=$(ifconfig "$tun" 2>/dev/null | sed -n 's/.*mtu \([0-9]*\).*/\1/p')
-[ "$mtu" = 9000 ] && pass "TUN MTU is 9000" || fail "TUN MTU is $mtu, want 9000"
+[ "$mtu" = 10752 ] && pass "TUN MTU is 10752" || fail "TUN MTU is $mtu, want 10752"
 [ "$(http)" = 200 ] && pass "HTTPS works through net-merge" || fail "HTTPS through net-merge failed"
 dig +short +time=3 +tries=1 @1.1.1.1 example.com | grep -qE '^[0-9.]+$' &&
     pass "UDP DNS to 1.1.1.1 works through net-merge" || fail "UDP DNS through net-merge failed"

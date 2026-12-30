@@ -153,11 +153,11 @@ type Tun struct {
 }
 
 // DefaultMTU is the TUN's MTU, used both by the userland stack and by the OS. TUN traffic never
-// leaves the machine (flows are re-dialed with normal sockets), so it isn't bound by the links'
-// 1500. Bigger packets mean far fewer per-packet trips through the userland stack: about 6x fewer
-// for bulk TCP at 9000. Not 65535: the TUN library allocates a full-MTU buffer for every inbound
-// packet, even a 40-byte ACK.
-const DefaultMTU = 9000
+// leaves the machine. Two 10 KiB TCP payloads plus room for headers carry a
+// full 20 KiB tun2socks relay write in two segments. At 9000 it took three.
+// Keep the margin small since the device allocates a full MTU on each read,
+// including ACKs. The physical adapters keep their own MTUs.
+const DefaultMTU = 10<<10 + 512
 
 // udpSessionTimeout ends idle UDP sessions sooner than tun2socks' 60s. Torrent DHT opens a session
 // per peer queried, each holding a socket, two goroutines and two 64 KB buffers. 30s stays above the
