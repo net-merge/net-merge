@@ -177,6 +177,10 @@ func (t *Tun) IsOn() bool {
 // virtual links such as a TetherKit phone, so pausing and resuming must never touch the adapter.
 var keepDevice bool
 
+// Applied after the tun2socks defaults. The local relay tests and benchmarks
+// use the same TCP configuration as the virtual adapter.
+var stackOptions = []option.Option{option.WithTCPModerateReceiveBuffer(true)}
+
 // open creates the adapter and the userland stack, without capturing anything yet.
 func (t *Tun) open() error {
 	// "error", not "warn": tun2socks warns once per dropped UDP packet ("symmetric NAT ... drop
@@ -197,7 +201,7 @@ func (t *Tun) open() error {
 	stk, err := core.CreateStack(&core.Config{
 		LinkEndpoint:     dev,
 		TransportHandler: tunnel.T(),
-		Options:          []option.Option{option.WithTCPModerateReceiveBuffer(true)},
+		Options:          stackOptions,
 	})
 	if err != nil {
 		dev.Close()

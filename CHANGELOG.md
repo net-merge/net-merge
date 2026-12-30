@@ -15,6 +15,8 @@ entry here before pushing a version tag.
   across multiple transfers. It can use the link fully again as soon as its speed recovers.
 
 ### Fixed
+- Windows tunnel downloads avoid unnecessary TCP retransmissions when several
+  packets leave the virtual adapter in the same clock tick.
 - If a connection stops answering, new TCP connections leave time to try another adapter.
 - After a successful retry, new connections briefly prefer the working adapter. An early timeout
   on a phone now queues a health check even if no second connection times out.

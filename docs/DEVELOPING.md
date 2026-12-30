@@ -58,6 +58,14 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
   Larger MTUs also increase the buffer allocated for small incoming packets, including ACKs.
   The virtual packets stay on the machine. Physical links use their own MTUs. Use `-mtu 9000`
   to select the previous value.
+- On Windows, the virtual TCP stack uses selective acknowledgements (SACK) with
+  duplicate ACKs and retransmission timers for loss recovery. In the pinned gVisor,
+  `detectLoss` in `tcp/rack.go` can flag later segments as lost when their send
+  timestamps tie with an acknowledged segment. Such ties are common during bulk
+  transfers on Windows. Disabling RACK also disables tail loss probes, so a real
+  loss at the end of a transfer may wait for the retransmission timer. This affects
+  only the local virtual link. Recheck the timestamp comparison and benchmark
+  retransmissions when upgrading gVisor.
 - Adapters are detected automatically and re-scanned every 3 s. Only real hardware with a default route
   is used (on Linux: interfaces backed by a device in sysfs, with a default route in any routing table; on macOS: `enN` interfaces and TetherKit's `fethN`, with a default route): tunnels, VPNs (Tailscale, WireGuard, ...), virtual switches and LAN-only adapters are skipped
   (`net-merge list` shows why).
@@ -147,9 +155,13 @@ Use `go test -run '^$' -bench Relay -benchtime=8192x ./internal/engine` for unca
 throughput with one and eight streams. For the TCP download leg through the tunnel, use
 `go test -run '^$' -bench TUN -cpu 4 -benchtime=1024x -count 5 ./internal/tun`.
 `BenchmarkTUNDownload` measures one path. `BenchmarkTUNHealthy` uses two loopback
-addresses and verifies that both carry equal byte counts. The virtual TCP endpoints
-use fixed ports and dispatcher seeds for reproducible worker assignment. The segment
-count includes acknowledgements from the virtual receiver.
+addresses and verifies that both carry equal byte counts through one shared virtual
+stack. The virtual TCP endpoints use fixed ports and a fixed dispatcher seed for
+reproducible worker assignment. Compare `retransmits/MiB` alongside throughput on
+the lossless link. The `segments/MiB` counter includes receiver acknowledgements.
+On Windows, `go test -run TestWindowsTunnelTCPRecovery ./internal/tun` drops a data
+segment during a bulk transfer and again in a single-segment transfer. Both must
+deliver the original payload before the sender closes its write side.
 Each iteration transfers 256 KiB. Neither benchmark changes routes or measures WAN speed.
 
 Don't benchmark against speed.cloudflare.com repeatedly: it rate-limits the IP (HTTP 429) after a few

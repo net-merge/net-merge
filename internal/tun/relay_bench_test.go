@@ -43,8 +43,9 @@ func (r *benchSource) Int63() int64 {
 	return r.src.Int63()
 }
 
-// A virtual app and its end of the TUN relay, entirely inside gVisor.
-func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn, *tcpip.StatCounter) {
+// All paths share the same virtual network interface and TCP workers, as
+// they would when a single TUN adapter serves more than one connection.
+func relayStack(b testing.TB, link stack.LinkEndpoint) (*stack.Stack, tcpip.FullAddress) {
 	b.Helper()
 	s := stack.New(stack.Options{
 		RandSource:         &benchSource{src: rand.NewSource(1)},
@@ -52,8 +53,11 @@ func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn, *tcpip.St
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
 	})
 	b.Cleanup(s.Destroy)
-	link := loopback.New()
-	link.SetMTU(DefaultMTU)
+	for _, apply := range stackOptions {
+		if err := apply(s); err != nil {
+			b.Fatal(err)
+		}
+	}
 	if err := s.CreateNIC(1, link); err != nil {
 		b.Fatal(err)
 	}
@@ -63,6 +67,10 @@ func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn, *tcpip.St
 		b.Fatal(err)
 	}
 	s.SetRouteTable([]tcpip.Route{{Destination: ip.AddressWithPrefix.Subnet(), NIC: 1}})
+	return s, addr
+}
+
+func relayPair(b testing.TB, ctx context.Context, s *stack.Stack, addr tcpip.FullAddress) (*tcpConn, net.Conn) {
 	ln, err := gonet.ListenTCP(s, addr, ipv4.ProtocolNumber)
 	if err != nil {
 		b.Fatal(err)
@@ -82,28 +90,27 @@ func relayPair(b *testing.B, ctx context.Context) (*tcpConn, net.Conn, *tcpip.St
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { c.Close() })
-	return &tcpConn{TCPConn: c.(*gonet.TCPConn)}, app, s.Stats().TCP.SegmentsSent
+	return &tcpConn{TCPConn: c.(*gonet.TCPConn)}, app
 }
 
 // The download leg uses the pinned connection, the tun2socks tracker and
 // its normal copy buffer. One operation delivers 256 KiB in total. Each
-// path has its own virtual receiver and shares one automatic scheduler.
+// path has its own virtual receiver on the same stack and shares one
+// automatic scheduler. Segment counts include data and return ACKs.
 func BenchmarkTUNDownload(b *testing.B) { benchTUNDownload(b, 1) }
 func BenchmarkTUNHealthy(b *testing.B)  { benchTUNDownload(b, 2) }
 
 func benchTUNDownload(b *testing.B, count int) {
-	perPath := (256 << 10) / count
-	ctx, cancel := context.WithTimeout(b.Context(), 10*time.Second)
-	defer cancel()
+	if b.N == 0 {
+		b.Skip("no data to transfer")
+	}
+	const total = 256 << 10
+	perPath := total / count
 	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		b.Fatal(err)
 	}
 	defer ln.Close()
-	deadline, _ := ctx.Deadline()
-	if err := ln.SetDeadline(deadline); err != nil {
-		b.Fatal(err)
-	}
 	links := []nics.Nic{
 		{Name: "a", IP: net.IPv4(127, 0, 0, 1), Weight: 1},
 		{Name: "b", IP: net.IPv4(127, 0, 0, 2), Weight: 1},
@@ -111,9 +118,10 @@ func benchTUNDownload(b *testing.B, count int) {
 	s := engine.NewScheduler(links[:count])
 	s.SetAuto(true)
 	proxy := tunProxy{engine.NewBalancer(s)}
+	link := loopback.New()
+	link.SetMTU(DefaultMTU)
+	stk, addr := relayStack(b, link)
 	type path struct {
-		counter                              *tcpip.StatCounter
-		initial                              uint64
 		producer                             *net.TCPConn
 		src, app                             net.Conn
 		dst                                  *tcpConn
@@ -123,9 +131,16 @@ func benchTUNDownload(b *testing.B, count int) {
 	paths := make([]path, count)
 	seen := make(map[string]bool)
 	for i := range paths {
+		ctx, cancel := context.WithTimeout(b.Context(), 30*time.Second)
+		defer cancel()
+		deadline, _ := ctx.Deadline()
+		if err := ln.SetDeadline(deadline); err != nil {
+			b.Fatal(err)
+		}
 		p := &paths[i]
-		p.dst, p.app, p.counter = relayPair(b, ctx)
-		p.initial = p.counter.Value()
+		server := addr
+		server.Port += uint16(2 * i) // relayPair binds the client on the next port
+		p.dst, p.app = relayPair(b, ctx, stk, server)
 		meta := &M.Metadata{Network: M.TCP, DstIP: netip.MustParseAddr("127.0.0.1"), DstPort: uint16(ln.Addr().(*net.TCPAddr).Port)}
 		remote, err := proxy.DialContext(ctx, meta)
 		if err != nil {
@@ -147,8 +162,8 @@ func benchTUNDownload(b *testing.B, count int) {
 
 	chunk := make([]byte, perPath)
 	start := make(chan struct{})
-	var wg sync.WaitGroup
-	deadline = time.Now().Add(time.Minute)
+	var ready, wg sync.WaitGroup
+	deadline := time.Now().Add(time.Minute)
 	for i := range paths {
 		p := &paths[i]
 		for _, c := range []net.Conn{p.producer, p.src, p.dst, p.app} {
@@ -157,12 +172,14 @@ func benchTUNDownload(b *testing.B, count int) {
 			}
 		}
 	}
+	ready.Add(3 * len(paths))
 	for i := range paths {
 		p := &paths[i]
 		buf := buffer.Get(buffer.RelayBufferSize)
 		defer buffer.Put(buf)
 		sink := make([]byte, 256<<10)
 		wg.Go(func() {
+			ready.Done()
 			<-start
 			for range b.N {
 				if _, err := p.producer.Write(chunk); err != nil {
@@ -174,24 +191,30 @@ func benchTUNDownload(b *testing.B, count int) {
 			p.sendErr = p.producer.CloseWrite()
 		})
 		wg.Go(func() {
+			ready.Done()
 			<-start
 			p.relayed, p.relayErr = io.CopyBuffer(p.dst, p.src, buf)
 			p.closeErr = p.dst.CloseWrite()
 		})
 		wg.Go(func() {
+			ready.Done()
 			<-start
 			p.received, p.recvErr = io.CopyBuffer(struct{ io.Writer }{io.Discard}, p.app, sink)
 		})
 	}
-	b.SetBytes(int64(perPath * len(paths)))
+	ready.Wait()
+	counters := stk.Stats().TCP
+	segments := counters.SegmentsSent.Value()
+	retransmits := counters.Retransmits.Value()
+	b.SetBytes(total)
 	b.ResetTimer()
 	close(start)
 	wg.Wait()
 	b.StopTimer()
+	segments = counters.SegmentsSent.Value() - segments
+	retransmits = counters.Retransmits.Value() - retransmits
 	want := int64(b.N) * int64(perPath)
-	var segments uint64
 	for i, p := range paths {
-		segments += p.counter.Value() - p.initial
 		if p.sendErr != nil || p.relayErr != nil || p.closeErr != nil || p.recvErr != nil {
 			b.Fatalf("path %d: send %v, relay %v, half-close %v, receive %v", i, p.sendErr, p.relayErr, p.closeErr, p.recvErr)
 		}
@@ -199,7 +222,9 @@ func benchTUNDownload(b *testing.B, count int) {
 			b.Fatalf("path %d: relayed %d, received %d, want %d", i, p.relayed, p.received, want)
 		}
 	}
-	b.ReportMetric(float64(segments)*(1<<20)/float64(want*int64(len(paths))), "segments/MiB")
+	mib := float64(b.N) * total / (1 << 20)
+	b.ReportMetric(float64(segments)/mib, "segments/MiB")
+	b.ReportMetric(float64(retransmits)/mib, "retransmits/MiB")
 	stats := s.Snapshot()
 	if len(stats) != len(paths) {
 		b.Fatalf("got %d slots for %d paths", len(stats), len(paths))
