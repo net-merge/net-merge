@@ -62,10 +62,15 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
   duplicate ACKs and retransmission timers for loss recovery. In the pinned gVisor,
   `detectLoss` in `tcp/rack.go` can flag later segments as lost when their send
   timestamps tie with an acknowledged segment. Such ties are common during bulk
-  transfers on Windows. Disabling RACK also disables tail loss probes, so a real
-  loss at the end of a transfer may wait for the retransmission timer. This affects
-  only the local virtual link. Recheck the timestamp comparison and benchmark
-  retransmissions when upgrading gVisor.
+  transfers on Windows. Disabling RACK also disables tail loss probes.
+- The local Windows stack uses a 100 ms minimum retransmission timeout. Its
+  initial timeout stays at one second if gVisor measures a zero-duration
+  handshake, even with a lower minimum. Before sending a virtual SYN-ACK,
+  we let the monotonic clock advance once. This costs a timer tick at setup
+  (typically 0.5–1 ms on the test machine, potentially longer on other systems).
+  Established transfers keep adaptive timeouts and exponential backoff.
+  Host TCP settings stay unchanged. Recheck both the initial timeout and
+  the RACK timestamp comparison when upgrading gVisor.
 - Adapters are detected automatically and re-scanned every 3 s. Only real hardware with a default route
   is used (on Linux: interfaces backed by a device in sysfs, with a default route in any routing table; on macOS: `enN` interfaces and TetherKit's `fethN`, with a default route): tunnels, VPNs (Tailscale, WireGuard, ...), virtual switches and LAN-only adapters are skipped
   (`net-merge list` shows why).
@@ -160,8 +165,9 @@ stack. The virtual TCP endpoints use fixed ports and a fixed dispatcher seed for
 reproducible worker assignment. Compare `retransmits/MiB` alongside throughput on
 the lossless link. The `segments/MiB` counter includes receiver acknowledgements.
 On Windows, `go test -run TestWindowsTunnelTCPRecovery ./internal/tun` drops a data
-segment during a bulk transfer and again in a single-segment transfer. Both must
-deliver the original payload before the sender closes its write side.
+segment during a bulk transfer, the only segment of a short transfer, and the
+final segment after an acknowledged prefix. It checks the sender's timer and
+verifies that the original payload arrives before the sender closes its write side.
 Each iteration transfers 256 KiB. Neither benchmark changes routes or measures WAN speed.
 
 Don't benchmark against speed.cloudflare.com repeatedly: it rate-limits the IP (HTTP 429) after a few

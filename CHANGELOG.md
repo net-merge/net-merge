@@ -15,6 +15,8 @@ entry here before pushing a version tag.
   across multiple transfers. It can use the link fully again as soon as its speed recovers.
 
 ### Fixed
+- On Windows, a lost first or final TCP packet on the virtual adapter can now
+  be retried after about 100 ms on a responsive local connection.
 - Windows tunnel downloads avoid unnecessary TCP retransmissions when several
   packets leave the virtual adapter in the same clock tick.
 - If a connection stops answering, new TCP connections leave time to try another adapter.

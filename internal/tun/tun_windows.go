@@ -15,7 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/xjasonlyu/tun2socks/v2/core/option"
 	"golang.org/x/sys/windows"
 	wun "golang.zx2c4.com/wireguard/tun"
 
@@ -34,11 +33,6 @@ var routes4win = [][2]string{{"0.0.0.0", "128.0.0.0"}, {"128.0.0.0", "128.0.0.0"
 func init() {
 	staleHook = restoreStrongHost
 	prepareHook = ensureNetSetup
-	// In the pinned gVisor, RACK can mark later segments sent in the same
-	// clock tick as lost (tcp/rack.go, detectLoss). Bulk writes often share
-	// a Windows tick. Keep ordinary SACK recovery on the virtual leg until
-	// that tie-break is fixed. Host TCP is unaffected.
-	stackOptions = append(stackOptions, option.WithTCPRecovery(0))
 	wun.WintunTunnelType = "net-merge"
 	// A fixed GUID keeps one Windows network profile instead of a new "Unidentified network" per run.
 	if g, err := windows.GUIDFromString("{3f0d5a7e-9b1c-4e52-8a47-1c6b2d9e5f30}"); err == nil {

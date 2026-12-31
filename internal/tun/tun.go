@@ -181,6 +181,9 @@ var keepDevice bool
 // use the same TCP configuration as the virtual adapter.
 var stackOptions = []option.Option{option.WithTCPModerateReceiveBuffer(true)}
 
+// Windows also needs a measurable round trip on the virtual TCP handshake.
+var stackLink = func(link stack.LinkEndpoint) stack.LinkEndpoint { return link }
+
 // open creates the adapter and the userland stack, without capturing anything yet.
 func (t *Tun) open() error {
 	// "error", not "warn": tun2socks warns once per dropped UDP packet ("symmetric NAT ... drop
@@ -199,7 +202,7 @@ func (t *Tun) open() error {
 		return fmt.Errorf("open TUN (%s): %w", openHint, err)
 	}
 	stk, err := core.CreateStack(&core.Config{
-		LinkEndpoint:     dev,
+		LinkEndpoint:     stackLink(dev),
 		TransportHandler: tunnel.T(),
 		Options:          stackOptions,
 	})

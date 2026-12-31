@@ -58,7 +58,7 @@ func relayStack(b testing.TB, link stack.LinkEndpoint) (*stack.Stack, tcpip.Full
 			b.Fatal(err)
 		}
 	}
-	if err := s.CreateNIC(1, link); err != nil {
+	if err := s.CreateNIC(1, stackLink(link)); err != nil {
 		b.Fatal(err)
 	}
 	addr := tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4([4]byte{127, 0, 0, 1}), Port: 8080}
