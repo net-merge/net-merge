@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Added
+- **Windows on Arm:** an Arm64 installer and portable zip. The install command picks the right one. The
+  tray uses the standard Windows menu there.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed

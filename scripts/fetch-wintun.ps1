@@ -1,6 +1,7 @@
 # Downloads the Wintun driver DLL, verifies it, and copies it (plus its license) to -OutDir.
 # Wintun is distributed as a prebuilt, signed binary; it is not kept in this repository.
-param([string]$OutDir = 'dist')
+# -Arch is Go's name for the CPU: amd64 or arm64. Without it, the one Go builds for here.
+param([string]$OutDir = 'dist', [string]$Arch = (go env GOARCH))
 $ErrorActionPreference = 'Stop'
 
 $version = '0.14.1'
@@ -16,7 +17,7 @@ if ($actual -ne $sha256) { throw "wintun-$version.zip checksum mismatch: got $ac
 
 $x = Join-Path $tmp 'x'
 Expand-Archive $zip -DestinationPath $x -Force
-$dll = Join-Path $x 'wintun\bin\amd64\wintun.dll'
+$dll = Join-Path $x "wintun\bin\$Arch\wintun.dll"
 $sig = Get-AuthenticodeSignature $dll
 if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'WireGuard LLC') {
     throw "wintun.dll is not validly signed by WireGuard LLC (status: $($sig.Status))"

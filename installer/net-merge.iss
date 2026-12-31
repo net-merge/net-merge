@@ -1,7 +1,15 @@
 ; Inno Setup script. Built by scripts/build.ps1 (needs dist/ filled first):
 ;   ISCC /DVersion=0.1.0 installer\net-merge.iss
+; /DArm64 makes the installer for Windows on Arm.
 #ifndef Version
   #define Version "0.0.0"
+#endif
+#ifdef Arm64
+  #define Arch "arm64"
+  #define Suffix "-arm64"
+#else
+  #define Arch "x64compatible"
+  #define Suffix ""
 #endif
 
 [Setup]
@@ -21,8 +29,8 @@ DefaultGroupName=net-merge
 DisableProgramGroupPage=yes
 ; The TUN adapter and routes need admin, and so does writing to Program Files.
 PrivilegesRequired=admin
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Arch}
+ArchitecturesInstallIn64BitMode={#Arch}
 MinVersion=10.0.17763
 Compression=lzma2
 SolidCompression=yes
@@ -31,7 +39,7 @@ LicenseFile=LICENSE
 InfoBeforeFile=installer\privacy.txt
 SourceDir=..
 OutputDir=dist
-OutputBaseFilename=net-merge-setup-{#Version}
+OutputBaseFilename=net-merge-setup-{#Version}{#Suffix}
 UninstallDisplayIcon={app}\net-merge.ico
 CloseApplications=no
 ; Uninstall removes %LOCALAPPDATA%\net-merge (status/log files) of the user who installed.

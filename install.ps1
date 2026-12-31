@@ -10,6 +10,11 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # the progress bar makes downloads very slow in Windows PowerShell
 
 $url = 'https://github.com/net-merge/net-merge/releases/latest/download/net-merge-setup.exe'
+if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
+    # A release without the Arm64 installer: keep the x64 one, which Windows on Arm runs too.
+    $arm64 = $url -replace '\.exe$', '-arm64.exe'
+    try { Invoke-WebRequest $arm64 -Method Head -UseBasicParsing | Out-Null; $url = $arm64 } catch { }
+}
 $setup = Join-Path $env:USERPROFILE 'Downloads\net-merge-setup.exe'
 Write-Host "==> Downloading net-merge to $setup"
 New-Item -ItemType Directory -Force (Split-Path $setup) | Out-Null
