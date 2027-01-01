@@ -154,13 +154,13 @@ func TestWeightFlagRejectsWhatIsNotAPositiveNumber(t *testing.T) {
 	}
 }
 
-func TestPhoneCoolFlagRejectsNaN(t *testing.T) {
-	for _, v := range []float64{math.NaN(), -1, math.Inf(1), engine.LimitMaxMbps * 2} {
+func TestPhoneCoolFlagRange(t *testing.T) {
+	for _, v := range []float64{math.NaN(), -1, math.Inf(1), engine.LimitMaxMbps * 2, engine.LimitMinMbps / 2, 1e-12} {
 		if err := checkCoolRate(v); err == nil {
 			t.Errorf("-phone-cool %v was accepted", v)
 		}
 	}
-	for _, v := range []float64{0, 20, engine.LimitMaxMbps} {
+	for _, v := range []float64{0, engine.LimitMinMbps, 20, engine.LimitMaxMbps} {
 		if err := checkCoolRate(v); err != nil {
 			t.Errorf("-phone-cool %v: %v", v, err)
 		}

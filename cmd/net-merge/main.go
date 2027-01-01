@@ -63,13 +63,12 @@ func (w weightFlags) Set(v string) error {
 	return nil
 }
 
-// checkCoolRate holds -phone-cool to 0..LimitMaxMbps. NaN fails both comparisons of the plain range test, so
-// it is refused here by asking for the range to hold.
+// Phone cooling uses the same buckets as an adapter limit, including their minimum rate.
 func checkCoolRate(mbitPerSec float64) error {
-	if mbitPerSec >= 0 && mbitPerSec <= engine.LimitMaxMbps {
-		return nil
+	if err := engine.CheckLimit(mbitPerSec); err != nil {
+		return fmt.Errorf("-phone-cool: %w", err)
 	}
-	return fmt.Errorf("-phone-cool must be between 0 and %.0f Mbit/s, got %v", float64(engine.LimitMaxMbps), mbitPerSec)
+	return nil
 }
 
 type common struct {

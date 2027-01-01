@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- `-phone-cool` rejects rates below 0.1 Mbit/s that could stall transfers or leave them uncapped.
+  Zero still turns the cap off.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed
