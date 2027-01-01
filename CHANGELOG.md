@@ -3,6 +3,11 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Changed
+- Release notes now link to the Android app and identify the attached `.apk` files as Alpine Linux packages.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed
