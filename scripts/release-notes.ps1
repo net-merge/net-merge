@@ -17,6 +17,8 @@ $install = "**Install:** download ``net-merge-setup-$Version.exe`` below and run
 $install += "`n`n**macOS:** download ``net-merge-$Version-macos-universal.tar.gz`` (or ``brew install net-merge/tap/net-merge``). " +
     "**Linux:** install with apt, dnf, zypper, apk or pacman, or download the ``net-merge-$Version-linux-<cpu>.tar.gz`` " +
     "for your CPU, or a ``.deb`` / ``.rpm`` / ``.apk`` / ``.pkg.tar.zst``. The steps are in the Install section of the README."
+$install += "`n`n**Android** users can download [net-merge-android.apk](https://github.com/net-merge/android/releases/latest/download/net-merge-android.apk). " +
+    "The ``.apk`` files attached to this release are for Alpine Linux."
 # UTF-8 without a BOM (Windows PowerShell's -Encoding utf8 adds one, which GitHub would show)
 $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $footer = "---`n**From the same developer:**`n`n" +

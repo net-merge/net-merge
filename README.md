@@ -197,6 +197,8 @@ new (beta).
 
 1. On your phone, download
    [net-merge-android.apk](https://github.com/net-merge/android/releases/latest/download/net-merge-android.apk).
+   If Android reports a problem parsing the package, check the filename. The `.apk` files attached
+   to the desktop releases are for Alpine Linux.
 2. Open it and install it. If Android asks, allow your browser or file manager to install apps.
 3. Open **net-merge**, tap the power button and tap **OK** on the VPN prompt.
 4. Optional: add the **net-merge** tile to Quick Settings to turn it on and off with one tap.
