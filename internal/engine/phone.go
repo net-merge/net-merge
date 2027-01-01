@@ -100,9 +100,7 @@ func (s *Scheduler) standby(pool []*Slot, f Family) []*Slot {
 		}
 		others = append(others, sl)
 		load := sl.busy(f)
-		// A second download can arrive before the first one-second sample.
-		// A full tick's worth of data on a busy link is already enough.
-		if load > 0 && sl.bytesIn[f].Load()-sl.lastIn[f] >= standbyRate {
+		if load > 0 && sl.downloading(f) {
 			return pool
 		}
 		busy += load + sl.busy(1-f)
@@ -112,6 +110,25 @@ func (s *Scheduler) standby(pool []*Slot, f Family) []*Slot {
 		return pool
 	}
 	return others
+}
+
+// A second request can arrive before the next one-second sample. A
+// download split across that boundary should also wake a standby phone.
+// Only combine samples if a live transfer spans both of them.
+func (sl *Slot) downloading(f Family) bool {
+	pending := sl.bytesIn[f].Load() - sl.lastIn[f]
+	if pending >= standbyRate {
+		return true
+	}
+	// Credit at most one second at the previous download rate.
+	if pending > 0 && sl.rateIn[f] >= float64(standbyRate-pending) {
+		for a := range sl.flows[f] {
+			if a.idle == 0 && a.last > 0 && a.bytes.Load() > a.last {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // rate is what net-merge relayed over this link in the last tick, both families, in bytes/s.

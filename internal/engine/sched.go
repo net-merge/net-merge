@@ -166,8 +166,11 @@ func (s *Scheduler) untrackUDP(sl *Slot, f Family, u *udpFlowActivity) {
 func (sl *Slot) busy(f Family) int64 {
 	// Acquired but not yet tracked flows are connecting, and must count too.
 	n := max(int64(0), sl.actF[f].Load()-int64(len(sl.flows[f])))
+	bulk := sl.bytesIn[f].Load()-sl.lastIn[f] >= standbyRate
 	for a := range sl.flows[f] {
-		if a.idle < flowIdleAfter {
+		// A previously idle connection may already be carrying a large
+		// response again before Tick gets a chance to reset its idle time.
+		if a.idle < flowIdleAfter || bulk && a.bytes.Load()-a.last >= standbyRate {
 			n++
 		}
 	}
