@@ -3,6 +3,12 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- Auto-Pause no longer counts an IPv6-only connection when the current IPv6 setting
+  prevents net-merge from using it.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed

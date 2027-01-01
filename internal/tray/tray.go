@@ -453,10 +453,11 @@ func (u *trayUI) manual(on bool) {
 	u.turn(on)
 }
 
-// usable is how many connections reach the internet right now.
+// usable counts connections that passed a check in a family the tunnel accepts.
 func (u *trayUI) usable() (n int) {
+	allowV6 := u.bal.V6Allowed()
 	for _, s := range u.sched.Snapshot() {
-		if s.Present && (s.State == "up" || s.State6 == "up") {
+		if s.Present && (s.State == "up" || (allowV6 && s.State6 == "up")) {
 			n++
 		}
 	}
