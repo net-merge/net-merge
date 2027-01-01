@@ -189,21 +189,16 @@ var bufPool = sync.Pool{New: func() any { b := make([]byte, 128<<10); return &b 
 func Relay(client, upstream net.Conn, sl *Slot, f Family, s *Scheduler) {
 	activity := s.track(sl, f)
 	var wg sync.WaitGroup
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
-			s.untrack(sl, f, activity)
-			s.ReleaseFor(sl, f)
-		})
-	} // at the first half-close, see slotConn
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		pump(upstream, client, &sl.bytesOut[f], sl, false, activity)
-		release()
 	}()
 	pump(client, upstream, &sl.bytesIn[f], sl, true, activity)
-	release()
+	// As in slotConn, count the download even if the client already
+	// finished sending. A client lingering after the reply costs no slot.
+	s.untrack(sl, f, activity)
+	s.ReleaseFor(sl, f)
 	wg.Wait()
 	client.Close()
 	upstream.Close()

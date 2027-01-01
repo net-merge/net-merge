@@ -3,6 +3,13 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Fixed
+- Parallel downloads keep counting towards their connection's load when an app
+  finishes sending a request before it reads the file. This lets new downloads
+  use the other connection too.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed
