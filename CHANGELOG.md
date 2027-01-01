@@ -6,6 +6,9 @@ entry here before pushing a version tag.
 ## [Unreleased]
 
 ### Fixed
+- On Windows, parallel bulk transfers between local applications and net-merge
+  spend less time waiting for TCP receive space. Internet connections keep
+  automatic receive window tuning.
 - Parallel downloads keep counting towards their connection's load when an app
   finishes sending a request before it reads the file. This lets new downloads
   use the other connection too. A second download can now use a tethered phone

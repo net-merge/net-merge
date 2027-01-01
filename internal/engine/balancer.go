@@ -205,12 +205,15 @@ func Relay(client, upstream net.Conn, sl *Slot, f Family, s *Scheduler) {
 }
 
 func pump(dst, src net.Conn, counter *atomic.Int64, sl *Slot, down bool, activity *flowActivity) {
+	var window localWindow
+	defer window.release()
 	bp := bufPool.Get().(*[]byte)
 	defer bufPool.Put(bp)
 	buf := *bp
 	for {
 		n, err := src.Read(buf)
 		if n > 0 {
+			window.observe(src, sl, n, true)
 			activity.bytes.Add(int64(n))
 			counter.Add(int64(n))
 			if _, werr := sl.writePaced(dst, buf[:n], down); werr != nil {

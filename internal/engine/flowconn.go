@@ -20,6 +20,7 @@ type slotConn struct {
 	s        *Scheduler
 	once     sync.Once
 	activity *flowActivity
+	window   localWindow
 }
 
 func (c *slotConn) Read(p []byte) (int, error) {
@@ -32,6 +33,7 @@ func (c *slotConn) Read(p []byte) (int, error) {
 		if c.activity != nil {
 			c.activity.bytes.Add(int64(n))
 		}
+		c.window.observe(c.TCPConn, c.sl, n, false)
 		c.sl.throttle(true, n)
 	}
 	return n, err
@@ -50,6 +52,7 @@ func (c *slotConn) Write(p []byte) (int, error) {
 // Release when the response ends, without waiting for the client's FIN.
 func (c *slotConn) release() {
 	c.once.Do(func() {
+		c.window.release()
 		c.s.untrack(c.sl, c.fam, c.activity)
 		c.s.ReleaseFor(c.sl, c.fam)
 	})
