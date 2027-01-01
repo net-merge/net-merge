@@ -8,7 +8,9 @@ entry here before pushing a version tag.
 ### Fixed
 - Parallel downloads keep counting towards their connection's load when an app
   finishes sending a request before it reads the file. This lets new downloads
-  use the other connection too.
+  use the other connection too. A second download can now use a tethered phone
+  before the first speed sample. In automatic mode, when several transfers
+  slow down sharply together, new connections favor a link still moving data.
 
 ## [0.4.8] - 2026-12-27
 

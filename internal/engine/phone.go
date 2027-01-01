@@ -99,7 +99,13 @@ func (s *Scheduler) standby(pool []*Slot, f Family) []*Slot {
 			continue
 		}
 		others = append(others, sl)
-		busy += sl.busy(Fam4) + sl.busy(Fam6)
+		load := sl.busy(f)
+		// A second download can arrive before the first one-second sample.
+		// A full tick's worth of data on a busy link is already enough.
+		if load > 0 && sl.bytesIn[f].Load()-sl.lastIn[f] >= standbyRate {
+			return pool
+		}
+		busy += load + sl.busy(1-f)
 		rate += sl.rate()
 	}
 	if len(others) == 0 || busy >= standbyFlows || rate >= standbyRate {
