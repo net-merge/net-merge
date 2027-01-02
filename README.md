@@ -348,7 +348,7 @@ on your other connection when it is at least as fast; see [Use it](#use-it).
 ## Use it
 
 1. Start net-merge. A tray icon appears (menu bar on Mac).
-2. The icon is **green** when it is merging and **grey** when it is paused.
+2. The icon is **blue and purple** when it is merging and **gray** when it is paused.
 3. **It pauses by itself** when fewer than two connections have internet, because there is nothing to
    merge, and the menu says *Paused: One Connection*. It **starts again by itself** when a second
    connection works. If you pause or start it yourself, that choice wins: it will not start again after
