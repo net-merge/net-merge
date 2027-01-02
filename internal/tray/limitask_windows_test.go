@@ -15,6 +15,7 @@ func TestLimitDialogOpens(t *testing.T) {
 	typed, _ := windows.UTF16PtrFromString("80")
 	find, post := user32.NewProc("FindWindowW"), user32.NewProc("PostMessageW")
 	setText, getItem := user32.NewProc("SetDlgItemTextW"), user32.NewProc("GetDlgItem")
+	visible := user32.NewProc("IsWindowVisible")
 	type answer struct {
 		text string
 		ok   bool
@@ -33,6 +34,10 @@ func TestLimitDialogOpens(t *testing.T) {
 			default:
 			}
 			hwnd, _, _ = find.Call(uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)))
+			// Windows shows a dialog once it has all its controls. Before that, some can still be missing.
+			if shown, _, _ := visible.Call(hwnd); shown == 0 {
+				hwnd = 0
+			}
 		}
 		if hwnd == 0 {
 			t.Fatal("no dialog after 10 seconds")
