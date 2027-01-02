@@ -1,8 +1,12 @@
 package tray
 
 import (
+	"net"
 	"testing"
 	"time"
+
+	"net-merge/internal/engine"
+	"net-merge/internal/nics"
 )
 
 // run feeds the machine one tick per second for d, returning the first action and when it came.
@@ -21,6 +25,43 @@ func newPauser(startOn bool) (*autoPauser, *time.Time) {
 	a.start(startOn)
 	now := time.Unix(1_000_000, 0)
 	return a, &now
+}
+
+func TestAutoPauseCountsOnlyAllowedFamilies(t *testing.T) {
+	wifi := nics.Nic{Name: "Wi-Fi", IP: net.ParseIP("192.0.2.1"), Weight: 1}
+	usb := nics.Nic{Name: "USB", IP6: net.ParseIP("2001:db8::2"), Weight: 1}
+	s := engine.NewScheduler([]nics.Nic{wifi, usb})
+	u := &trayUI{sched: s, bal: engine.NewBalancer(s)}
+	for _, f := range []engine.Family{engine.Fam4, engine.Fam6} {
+		slot := s.AcquireFor(f, nil)
+		s.SetState(slot, f, true)
+		s.ReleaseFor(slot, f)
+	}
+
+	// Both probes pass, but automatic IPv6 refuses the only family USB can use.
+	a, now := newPauser(true)
+	if act, _ := run(a, now, resumeAfter, false, u.usable(), 0); act != autoNone {
+		t.Fatal("resumed with only Wi-Fi available to the tunnel")
+	}
+	u.bal.SetV6Mode(engine.V6On)
+	if act, _ := run(a, now, resumeAfter, false, u.usable(), 0); act != autoResume {
+		t.Error("did not resume when USB became usable")
+	}
+	u.bal.SetV6Mode(engine.V6Off)
+	if got := u.usable(); got != 1 {
+		t.Errorf("IPv6 off: got %d usable adapters, want 1", got)
+	}
+
+	// Once Wi-Fi also has IPv6, automatic mode can use both adapters.
+	wifi.IP6 = net.ParseIP("2001:db8::1")
+	s.Update([]nics.Nic{wifi, usb})
+	slot := s.AcquireFor(engine.Fam6, map[string]struct{}{usb.Name: {}})
+	s.SetState(slot, engine.Fam6, true)
+	s.ReleaseFor(slot, engine.Fam6)
+	u.bal.SetV6Mode(engine.V6Auto)
+	if got := u.usable(); got != 2 {
+		t.Errorf("IPv6 on both adapters: got %d usable adapters, want 2", got)
+	}
 }
 
 func TestPausesAfterTenIdleSecondsWithOneConnection(t *testing.T) {
