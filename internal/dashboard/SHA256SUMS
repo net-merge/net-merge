@@ -1,1 +1,13 @@
 # The SHA256SUMS of the net-merge/dashboard release named by Version in dashboard.go. Empty: not offered.
+653d126004a3e23a9ef8b14970b1355ff18df2cf1bb0b32a21d895a794b04155  net-merge-dashboard-darwin-amd64
+a0c9887c504f7b82e78637075385fe8574647e26c2c64df8b7b5040fef218232  net-merge-dashboard-darwin-arm64
+9f58d3f5c5257662c9f69b30f93756bb583d3e924c485800b831e484dc41a7b9  net-merge-dashboard-linux-386
+6028cc7cc1cd0e292b9077106890c6a5b55fcd5e2f32276a28a66877a89a2317  net-merge-dashboard-linux-amd64
+30befa7995bf014388cd561bb36822a9360348479caf14e84270512bbd538d05  net-merge-dashboard-linux-arm
+95b907a4273222f2f9cda2c04425720db10119177140d1c0e7288cf5c127eb6f  net-merge-dashboard-linux-arm64
+70a70a56202f175dd324bff35efd5016ad7b52c72d12df415bcdd3bb3436316d  net-merge-dashboard-linux-loong64
+58fb01a930a3f1fb02ecae1d2edeebcbdf7dd20e732c41eeb0d4cf22c43c5eb0  net-merge-dashboard-linux-ppc64le
+3b14cce9a4fd43bd303d7cae1189d27653788d866648ea7376fe6d2110724d5a  net-merge-dashboard-linux-riscv64
+8dda68efad442a16658e516d358d175f3f7bd8f20087f9328a34da7fa01a29ec  net-merge-dashboard-linux-s390x
+9c27d35a63a3d60f5c83d9067d374c0a0125f42892b97c4ff13c365f061d1850  net-merge-dashboard-windows-amd64.exe
+c1a5a834067030ed2b44844b374b6cd7de8166a3efee9ab6948dbb2e3a200354  net-merge-dashboard-windows-arm64.exe
