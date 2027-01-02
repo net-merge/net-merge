@@ -3,6 +3,21 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [0.4.9] - 2027-01-02
+
+### Added
+- **A custom speed in each adapter's cap menu** (#156). *Custom...* asks for any speed in Mbit/s and caps
+  that adapter at once; while it is in use the row shows it, for example *Custom (80 Mbit/s)...*. On Linux
+  the row needs `zenity` or `kdialog`. Thanks @tuandtb0801 (#158).
+- **An optional web dashboard** (#155). *Web Dashboard > Install Dashboard* in the tray menu adds a page
+  with the live speed of each connection, the last two minutes and who provides each one. It only shows
+  things, only your computer can open it, and it runs without net-merge's administrator rights. net-merge
+  installs exactly one version of it and refuses any other file. Thanks @nitish-niraj for the idea.
+
+### Changed
+- **A new logo**, in the tray, the installer, the app menus and on the website. The tray icon is blue and
+  purple while merging and gray while paused.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed

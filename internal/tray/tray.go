@@ -60,6 +60,8 @@ type trayUI struct {
 	rowNames    [trayRows]string
 	limitUnlim  [trayRows]*menuItem
 	limitPreset [trayRows][]*menuItem
+	limitCustom [trayRows]*menuItem // asks for any other speed; nil where no dialog can be shown
+	customTitle [trayRows]string    // what limitCustom shows: GNOME reloads the menu on every SetTitle
 
 	header, toggleItem, v6Item, autoItem, signInItem *menuItem
 	coolItem, gameItem                               *menuItem
@@ -70,6 +72,7 @@ type trayUI struct {
 	updatesItem                                      *menuItem
 	quitItem                                         *menuItem
 	langItem                                         *menuItem
+	dash                                             dashboardRows
 	langItems                                        map[i18n.Lang]*menuItem
 	langClicks                                       chan i18n.Lang
 	speedItem                                        *menuItem // macOS and Windows, else nil
@@ -134,6 +137,18 @@ func (u *trayUI) setupMenu() *menuItem {
 		for _, mbitPerSec := range limitPresets {
 			u.limitPreset[i] = append(u.limitPreset[i], addLimit(mbitPerSec, limitText(mbitPerSec)))
 		}
+		if canAskLimit() {
+			it := r.AddSubMenuItemCheckbox(d.CustomCap, d.CustomCapTip, false)
+			u.limitCustom[i], u.customTitle[i] = it, d.CustomCap
+			go func() { // asks here, not on the menu goroutine, which a dialog would freeze
+				for range it.ClickedCh {
+					name := u.rowName(i)
+					if mbitPerSec, ok := customLimit(name, askLimit); ok {
+						u.limitClicks <- limitClick{name: name, mbitPerSec: mbitPerSec}
+					}
+				}
+			}()
+		}
 		// Add the children while the row is still in the menu: on Windows a hidden item is
 		// removed from the menu, so converting it to a submenu afterwards fails and only the
 		// entries added later (when they are first checked) would appear.
@@ -171,6 +186,7 @@ func (u *trayUI) setupMenu() *menuItem {
 	if gnomeMenu {
 		u.menuSpeedItem = addMenuItemCheckbox(d.MenuSpeeds, "", u.menuSpeeds)
 	}
+	u.addDashboard()
 	u.langItem = addMenuItem(d.Language, "")
 	u.langItems = map[i18n.Lang]*menuItem{}
 	for _, l := range i18n.All() {
@@ -241,6 +257,7 @@ func (u *trayUI) localizeStatic() {
 			it.Uncheck()
 		}
 	}
+	u.showDashboard()
 	u.quitItem.SetTitle(d.Quit)
 	u.quitItem.SetTooltip(d.QuitTip)
 	for i := 0; i < trayRows; i++ {
@@ -249,6 +266,11 @@ func (u *trayUI) localizeStatic() {
 		for j, mbitPerSec := range limitPresets {
 			u.limitPreset[i][j].SetTitle(limitText(mbitPerSec))
 			u.limitPreset[i][j].SetTooltip(limitTip(mbitPerSec))
+		}
+		if it := u.limitCustom[i]; it != nil {
+			u.customTitle[i] = d.CustomCap // the next refresh adds the speed
+			it.SetTitle(d.CustomCap)
+			it.SetTooltip(d.CustomCapTip)
 		}
 	}
 	u.refreshVersionText()
@@ -308,6 +330,10 @@ func (u *trayUI) onReady() {
 				u.manual(!u.tun.IsOn())
 			case l := <-u.langClicks:
 				u.switchLanguage(l)
+			case remove := <-u.dash.clicks:
+				u.dashboardClicked(remove)
+			case err := <-u.dash.done:
+				u.dashboardDone(err)
 			case <-u.gameItem.ClickedCh:
 				on := !u.gameItem.Checked()
 				u.lastErr = ""
@@ -623,6 +649,11 @@ func (u *trayUI) refreshMetadata(live []engine.SlotStats) {
 		}
 	}
 	u.providers.Refresh(u.adapters, u.prefs.LookupISP)
+	info := map[string]state.AdapterInfo{}
+	for _, s := range live {
+		info[s.Name] = state.AdapterInfo{Kind: string(rowKind(u.kinds, s)), ISP: u.providers.Get(s.Name)}
+	}
+	state.SetAdapterInfo(info)
 }
 
 // rowKind is the icon of an adapter's row. The driver and description decide it, except for a link
@@ -961,8 +992,46 @@ func (u *trayUI) showLimit(row int, mbitPerSec float64) {
 		}
 	}
 	tick(u.limitUnlim[row], mbitPerSec <= 0)
+	custom := mbitPerSec > 0
 	for i, it := range u.limitPreset[row] {
-		tick(it, math.Abs(limitPresets[i]-mbitPerSec) < 0.01)
+		on := math.Abs(limitPresets[i]-mbitPerSec) < 0.01
+		custom = custom && !on
+		tick(it, on)
+	}
+	it := u.limitCustom[row]
+	if it == nil {
+		return
+	}
+	tick(it, custom)
+	title := i18n.S().CustomCap
+	if custom {
+		title = customTitle(mbitPerSec)
+	}
+	if title != u.customTitle[row] {
+		u.customTitle[row] = title
+		it.SetTitle(title)
+	}
+}
+
+// customTitle is the Custom... row while it is the cap in use, e.g. "Custom (80 Mbit/s)...".
+func customTitle(mbitPerSec float64) string {
+	return strings.TrimSuffix(i18n.S().CustomCap, "...") + " (" + limitText(mbitPerSec) + ")..."
+}
+
+// customLimit asks for a speed for this adapter until one is typed that `net-merge limit` would take too.
+// ok is false when the question is cancelled.
+func customLimit(name string, ask func(prompt string) (string, bool)) (mbitPerSec float64, ok bool) {
+	question := fmt.Sprintf(i18n.S().CustomCapPrompt, name)
+	for prompt := question; ; {
+		text, ok := ask(prompt)
+		if !ok {
+			return 0, false
+		}
+		mbitPerSec, err := engine.ParseLimit(text)
+		if err == nil {
+			return mbitPerSec, true
+		}
+		prompt = err.Error() + "\n\n" + question
 	}
 }
 
