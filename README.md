@@ -403,6 +403,19 @@ Tips:
 - `net-merge list` shows which connections are used and why others are skipped. `net-merge status`
   shows live numbers.
 
+### Web dashboard
+
+*Web Dashboard > Install Dashboard* in the tray menu adds an optional page with the live speed of each
+connection, the last two minutes and who provides each one. It opens in your browser.
+
+- It only shows things. It has no buttons that change anything.
+- Only your computer can open it. It needs no sign-in, sets no cookies, and connects to nothing.
+- It runs without net-merge's administrator rights, and ends by itself after you close the page.
+- net-merge downloads it from [its GitHub page](https://github.com/net-merge/dashboard) and installs exactly
+  one version. Any other file is refused.
+
+It is optional and at your own risk. *Remove Dashboard* in the same menu takes it off again.
+
 ## Troubleshooting
 
 <details>
@@ -668,6 +681,8 @@ connects to:
 - `api.github.com`: the tray reads the newest release number, at start and every 6 hours, unless you
   untick *Check For Updates* (or *Check for updates* in the Windows installer, or run
   `net-merge update-check off`).
+- `github.com`: only if you click *Install Dashboard*, to download the optional [web dashboard](#web-dashboard).
+  The dashboard itself connects to nothing.
 - `isp-api.net-merge.org`: the tray asks who provides each connection, to show the provider's name
   beside it. This is net-merge's own lookup ([source](https://github.com/net-merge/isp-api)), reached
   through Cloudflare; it sees that connection's public IP address, looks it up in memory and keeps no logs. Versions 0.4.0 to 0.4.4

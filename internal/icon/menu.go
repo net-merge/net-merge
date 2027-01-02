@@ -87,6 +87,15 @@ func menuGlyph(name string) (lines [][4]float64) {
 		line(9, 14, 16, 21)
 		line(23, 14, 16, 21)
 		line(6, 27, 26, 27)
+	case "dashboard": // a screen with bars on it
+		line(4, 5, 28, 5)
+		line(28, 5, 28, 22)
+		line(28, 22, 4, 22)
+		line(4, 22, 4, 5)
+		line(11, 18, 11, 14)
+		line(16, 18, 16, 9)
+		line(21, 18, 21, 12)
+		line(11, 28, 21, 28)
 	case "power":
 		arc(16, 17, 11, 11, -55, 235)
 		line(16, 3, 16, 15)

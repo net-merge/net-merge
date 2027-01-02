@@ -72,6 +72,7 @@ type trayUI struct {
 	updatesItem                                      *menuItem
 	quitItem                                         *menuItem
 	langItem                                         *menuItem
+	dash                                             dashboardRows
 	langItems                                        map[i18n.Lang]*menuItem
 	langClicks                                       chan i18n.Lang
 	speedItem                                        *menuItem // macOS and Windows, else nil
@@ -185,6 +186,7 @@ func (u *trayUI) setupMenu() *menuItem {
 	if gnomeMenu {
 		u.menuSpeedItem = addMenuItemCheckbox(d.MenuSpeeds, "", u.menuSpeeds)
 	}
+	u.addDashboard()
 	u.langItem = addMenuItem(d.Language, "")
 	u.langItems = map[i18n.Lang]*menuItem{}
 	for _, l := range i18n.All() {
@@ -255,6 +257,7 @@ func (u *trayUI) localizeStatic() {
 			it.Uncheck()
 		}
 	}
+	u.showDashboard()
 	u.quitItem.SetTitle(d.Quit)
 	u.quitItem.SetTooltip(d.QuitTip)
 	for i := 0; i < trayRows; i++ {
@@ -327,6 +330,10 @@ func (u *trayUI) onReady() {
 				u.manual(!u.tun.IsOn())
 			case l := <-u.langClicks:
 				u.switchLanguage(l)
+			case remove := <-u.dash.clicks:
+				u.dashboardClicked(remove)
+			case err := <-u.dash.done:
+				u.dashboardDone(err)
 			case <-u.gameItem.ClickedCh:
 				on := !u.gameItem.Checked()
 				u.lastErr = ""
@@ -642,6 +649,11 @@ func (u *trayUI) refreshMetadata(live []engine.SlotStats) {
 		}
 	}
 	u.providers.Refresh(u.adapters, u.prefs.LookupISP)
+	info := map[string]state.AdapterInfo{}
+	for _, s := range live {
+		info[s.Name] = state.AdapterInfo{Kind: string(rowKind(u.kinds, s)), ISP: u.providers.Get(s.Name)}
+	}
+	state.SetAdapterInfo(info)
 }
 
 // rowKind is the icon of an adapter's row. The driver and description decide it, except for a link

@@ -14,6 +14,9 @@ connects to:
   - api.github.com: the tray reads the newest release number, at start and every 6 hours.
     Untick "Check for updates" on the next pages, or "Check For Updates" in the tray menu, to stop it.
 
+  - github.com: only if you click "Install Dashboard" in the tray menu, to download the optional web
+    dashboard. The dashboard itself connects to nothing.
+
   - isp-api.net-merge.org, net-merge's own lookup (github.com/net-merge/isp-api): the tray asks who
     provides each connection, to show the provider's name. It sees that connection's public IP
     address and keeps no logs; requests pass through Cloudflare. This is on by default.

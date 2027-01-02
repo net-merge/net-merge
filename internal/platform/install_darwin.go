@@ -14,6 +14,9 @@ import (
 
 const sudoersPath = "/etc/sudoers.d/net-merge"
 
+// dashboardPath is where the tray puts the web dashboard, if the user installs it (see dashboard.Path).
+const dashboardPath = "/Library/Application Support/net-merge/net-merge-dashboard"
+
 var safeUser = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // Install (run as `sudo net-merge install`) copies this binary to a root-owned path and lets the
@@ -27,6 +30,7 @@ func Install(uninstall bool) error {
 	if uninstall {
 		exe := InstalledExe()
 		removeOurLink()
+		os.Remove(dashboardPath)
 		for _, p := range []string{sudoersPath, exePreferred} {
 			if p == exePreferred && !rootFile(p) {
 				continue // Homebrew's link or someone else's file, not our copy

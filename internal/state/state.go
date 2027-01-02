@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"net-merge/internal/engine"
@@ -32,7 +33,21 @@ type Status struct {
 	Since   time.Time
 	Updated time.Time
 	NICs    []engine.SlotStats
+
+	// Adapters is what the tray knows about each adapter in NICs, by name; the web dashboard shows it.
+	Adapters map[string]AdapterInfo `json:",omitempty"`
 }
+
+// AdapterInfo is a nics.Kind, and the provider's name while Show ISP Names is on.
+type AdapterInfo struct {
+	Kind string
+	ISP  string `json:",omitempty"`
+}
+
+var adapterInfo atomic.Pointer[map[string]AdapterInfo]
+
+// SetAdapterInfo is what Write adds to the status from now on. m must not be changed afterwards.
+func SetAdapterInfo(m map[string]AdapterInfo) { adapterInfo.Store(&m) }
 
 func DefaultDir() string {
 	// The macOS tray runs as root but is commanded by the user, so its state can't live in a
@@ -58,6 +73,9 @@ func Prepare(dir string) error {
 }
 
 func Write(dir string, st Status) {
+	if m := adapterInfo.Load(); m != nil {
+		st.Adapters = *m
+	}
 	b, err := json.Marshal(st)
 	if err != nil {
 		return

@@ -81,6 +81,8 @@ Filename: "{app}\net-merge-tray.exe"; Description: "Start net-merge now"; Flags:
 Filename: "{app}\net-merge.exe"; Parameters: "autostart off"; Flags: runhidden; RunOnceId: "AutostartOff"
 
 [UninstallDelete]
+; Put there by Web Dashboard > Install Dashboard in the tray menu.
+Type: files; Name: "{app}\net-merge-dashboard.exe"
 Type: filesandordirs; Name: "{localappdata}\net-merge"
 
 [Code]
@@ -136,6 +138,7 @@ begin
     Exec(ExpandConstant('{app}\net-merge.exe'), 'quit', '', SW_HIDE, ewWaitUntilTerminated, rc);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM net-merge-tray.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM net-merge.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM net-merge-dashboard.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

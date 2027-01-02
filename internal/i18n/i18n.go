@@ -73,6 +73,15 @@ type Dict struct {
 	QuitTip               string
 	Language              string // the Language submenu row
 
+	// Web Dashboard submenu. The product's own name and "GitHub" stay as they are.
+	Dashboard           string
+	DashboardTip        string
+	DashboardNote       string // above Install Dashboard, until it is installed
+	DashboardInstall    string
+	DashboardInstalling string // in its place during the download
+	DashboardOpen       string
+	DashboardRemove     string
+
 	// Internet Check submenu (engine.Check* modes).
 	InternetCheck        string
 	InternetCheckTip     string
@@ -220,6 +229,13 @@ var en = Dict{
 	Quit:                  "Quit",
 	QuitTip:               "Turns system-wide mode off and exits",
 	Language:              "Language",
+	Dashboard:             "Web Dashboard",
+	DashboardTip:          "A page with live speeds that only this computer can open. It can't change anything. Installing downloads it from net-merge's GitHub and checks that it is exactly the file this version expects.",
+	DashboardNote:         "Optional, at your own risk",
+	DashboardInstall:      "Install Dashboard",
+	DashboardInstalling:   "Installing...",
+	DashboardOpen:         "Open Dashboard",
+	DashboardRemove:       "Remove Dashboard",
 
 	InternetCheck:        "Internet Check",
 	InternetCheckTip:     "How net-merge tells that a connection reaches the internet. Pick another if a connection shows no internet while websites work on it.",
@@ -301,6 +317,13 @@ var zh = Dict{
 	Quit:                  "退出",
 	QuitTip:               "关闭系统级模式并退出",
 	Language:              "语言",
+	Dashboard:             "网页仪表盘",
+	DashboardTip:          "显示实时速度的网页，只有这台电脑能打开，不能更改任何设置。安装时从 net-merge 的 GitHub 下载，并核对是否正是此版本所需的文件。",
+	DashboardNote:         "可选，风险自负",
+	DashboardInstall:      "安装仪表盘",
+	DashboardInstalling:   "正在安装...",
+	DashboardOpen:         "打开仪表盘",
+	DashboardRemove:       "移除仪表盘",
 
 	InternetCheck:        "联网检测",
 	InternetCheckTip:     "net-merge 判断一条连接能否上网的方式。如果某条连接显示无法上网、但网站能打开，就换一种。",
@@ -382,6 +405,13 @@ var zht = Dict{
 	Quit:                  "結束",
 	QuitTip:               "關閉系統級模式並結束程式",
 	Language:              "語言",
+	Dashboard:             "網頁儀表板",
+	DashboardTip:          "顯示即時速度的網頁，只有這台電腦能開啟，不能變更任何設定。安裝時從 net-merge 的 GitHub 下載，並核對是否正是此版本所需的檔案。",
+	DashboardNote:         "可選，風險自負",
+	DashboardInstall:      "安裝儀表板",
+	DashboardInstalling:   "正在安裝...",
+	DashboardOpen:         "開啟儀表板",
+	DashboardRemove:       "移除儀表板",
 
 	InternetCheck:        "連線偵測",
 	InternetCheckTip:     "net-merge 判斷一條連線能否上網的方式。若某條連線顯示無法上網、但網站打得開，就換一種。",
@@ -463,6 +493,13 @@ var ja = Dict{
 	Quit:                  "終了",
 	QuitTip:               "システム全体モードをオフにして終了します",
 	Language:              "言語",
+	Dashboard:             "Web ダッシュボード",
+	DashboardTip:          "リアルタイムの速度を表示するページです。このコンピューターからしか開けず、設定の変更はできません。net-merge の GitHub からダウンロードし、このバージョンが想定するファイルと完全に一致するか確認します。",
+	DashboardNote:         "任意、自己責任でご利用ください",
+	DashboardInstall:      "ダッシュボードをインストール",
+	DashboardInstalling:   "インストール中...",
+	DashboardOpen:         "ダッシュボードを開く",
+	DashboardRemove:       "ダッシュボードを削除",
 
 	InternetCheck:        "接続チェック",
 	InternetCheckTip:     "net-merge がインターネットに届いているかを確かめる方法です。接続が「インターネットなし」でも実際に Web が見られる場合は、別の方法を選んでください。",
@@ -544,6 +581,13 @@ var fr = Dict{
 	Quit:                  "Quitter",
 	QuitTip:               "Désactive le mode système et quitte",
 	Language:              "Langue",
+	Dashboard:             "Tableau de bord web",
+	DashboardTip:          "Une page avec les débits en direct, que seul cet ordinateur peut ouvrir. Elle ne peut rien modifier. L'installation la télécharge depuis le GitHub de net-merge et vérifie que c'est exactement le fichier attendu par cette version.",
+	DashboardNote:         "Facultatif, à vos risques",
+	DashboardInstall:      "Installer le tableau de bord",
+	DashboardInstalling:   "Installation...",
+	DashboardOpen:         "Ouvrir le tableau de bord",
+	DashboardRemove:       "Supprimer le tableau de bord",
 
 	InternetCheck:        "Test de connexion",
 	InternetCheckTip:     "Comment net-merge vérifie qu'une connexion atteint Internet. Choisissez-en un autre si une connexion indique « pas d'internet » alors que les sites s'ouvrent.",
@@ -625,6 +669,13 @@ var de = Dict{
 	Quit:                  "Beenden",
 	QuitTip:               "Schaltet den systemweiten Modus aus und beendet",
 	Language:              "Sprache",
+	Dashboard:             "Web-Dashboard",
+	DashboardTip:          "Eine Seite mit aktuellen Geschwindigkeiten, die nur dieser Computer öffnen kann. Sie kann nichts ändern. Beim Installieren wird sie von net-merges GitHub geladen und geprüft, ob es genau die Datei ist, die diese Version erwartet.",
+	DashboardNote:         "Optional, auf eigenes Risiko",
+	DashboardInstall:      "Dashboard installieren",
+	DashboardInstalling:   "Wird installiert...",
+	DashboardOpen:         "Dashboard öffnen",
+	DashboardRemove:       "Dashboard entfernen",
 
 	InternetCheck:        "Internet-Check",
 	InternetCheckTip:     "Wie net-merge prüft, ob ein Adapter das Internet erreicht. Wählen Sie einen anderen, wenn ein Adapter „kein Internet“ zeigt, obwohl Webseiten darauf funktionieren.",
@@ -706,6 +757,13 @@ var es = Dict{
 	Quit:                  "Salir",
 	QuitTip:               "Apaga el modo a nivel del sistema y sale",
 	Language:              "Idioma",
+	Dashboard:             "Panel web",
+	DashboardTip:          "Una página con velocidades en directo que solo este equipo puede abrir. No puede cambiar nada. Al instalarla se descarga del GitHub de net-merge y se comprueba que es exactamente el archivo que espera esta versión.",
+	DashboardNote:         "Opcional, bajo tu responsabilidad",
+	DashboardInstall:      "Instalar el panel",
+	DashboardInstalling:   "Instalando...",
+	DashboardOpen:         "Abrir el panel",
+	DashboardRemove:       "Quitar el panel",
 
 	InternetCheck:        "Comprobación de internet",
 	InternetCheckTip:     "Cómo determina net-merge que una conexión llega a internet. Elige otra si una conexión muestra «sin internet» mientras los sitios web funcionan en ella.",
