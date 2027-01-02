@@ -1,78 +1,52 @@
-//go:build windows
-
 package tray
 
 import (
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-)
 
-// askLimit asks for a speed cap with the dialog buildLimitDialog describes. ok is false when it is
-// cancelled or cannot be shown, and the cap is then left as it was.
-func askLimit(adapter string) (string, bool) {
-	d := &limitDialog{prompt: customCapPrompt(adapter)}
-	tpl := buildLimitDialog(d.prompt)
-	r, _, _ := pDialogBoxIndirect.Call(0, uintptr(unsafe.Pointer(&tpl[0])), 0, windows.NewCallback(d.proc))
-	if r != dlgOk {
-		return "", false
-	}
-	return d.text, true
-}
+	"net-merge/internal/logx"
+)
 
 const (
 	wmInitDialog = 0x0110
 	wmCommand    = 0x0111
-	wmClose      = 0x0010
 )
-
-// limitDialog is one showing of the cap dialog. The dialog manager calls proc on its own thread.
-type limitDialog struct {
-	prompt string
-	edit   uintptr
-	text   string
-}
-
-func (d *limitDialog) proc(hwnd, msg, wParam, _ uintptr) uintptr {
-	switch msg {
-	case wmInitDialog:
-		d.edit, _, _ = pGetDlgItem.Call(hwnd, dlgEdit)
-		pSetFocus.Call(d.edit)
-		return 1
-	case wmCommand:
-		switch wParam & 0xFFFF {
-		case dlgOk:
-			d.text = windowText(d.edit)
-			pEndDialog.Call(hwnd, dlgOk)
-			return 1
-		case dlgCancel:
-			pEndDialog.Call(hwnd, dlgCancel)
-			return 1
-		}
-	case wmClose:
-		pEndDialog.Call(hwnd, dlgCancel)
-		return 1
-	}
-	return 0
-}
-
-// windowText reads a control's text.
-func windowText(hwnd uintptr) string {
-	n, _, _ := pGetWindowTextLength.Call(hwnd)
-	if n == 0 {
-		return ""
-	}
-	buf := make([]uint16, n+1)
-	pGetWindowText.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
-	return windows.UTF16ToString(buf)
-}
 
 var (
-	dlgUser32            = windows.NewLazySystemDLL("user32.dll")
-	pDialogBoxIndirect   = dlgUser32.NewProc("DialogBoxIndirectParamW")
-	pEndDialog           = dlgUser32.NewProc("EndDialog")
-	pGetDlgItem          = dlgUser32.NewProc("GetDlgItem")
-	pGetWindowText       = dlgUser32.NewProc("GetWindowTextW")
-	pGetWindowTextLength = dlgUser32.NewProc("GetWindowTextLengthW")
-	pSetFocus            = dlgUser32.NewProc("SetFocus")
+	pDialogBoxIndirect = user32.NewProc("DialogBoxIndirectParamW")
+	pEndDialog         = user32.NewProc("EndDialog")
+	pGetDlgItemText    = user32.NewProc("GetDlgItemTextW")
+
+	limitMu    sync.Mutex // one dialog at a time: limitProc leaves what was typed in limitTyped
+	limitTyped string
+	// Windows never frees a callback, so there is one for every dialog.
+	limitProc = windows.NewCallback(func(hwnd, msg, wParam, _ uintptr) uintptr {
+		switch id := wParam & 0xFFFF; {
+		case msg == wmInitDialog:
+			return 1 // put the cursor in the text box
+		case msg == wmCommand && (id == dlgOk || id == dlgCancel): // also Enter, Esc and the close button
+			var buf [64]uint16
+			pGetDlgItemText.Call(hwnd, dlgEdit, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+			limitTyped = windows.UTF16ToString(buf[:])
+			pEndDialog.Call(hwnd, id)
+			return 1
+		}
+		return 0
+	})
 )
+
+func canAskLimit() bool { return true }
+
+// askLimit asks with the dialog buildLimitDialog describes. ok is false when it is cancelled.
+func askLimit(prompt string) (string, bool) {
+	limitMu.Lock()
+	defer limitMu.Unlock()
+	tpl := buildLimitDialog(prompt)
+	r, _, err := pDialogBoxIndirect.Call(0, uintptr(unsafe.Pointer(&tpl[0])), 0, limitProc, 0)
+	if r != dlgOk && r != dlgCancel {
+		logx.Printf("error: speed dialog: %v\n", err)
+	}
+	return limitTyped, r == dlgOk
+}

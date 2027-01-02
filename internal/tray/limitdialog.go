@@ -21,7 +21,9 @@ const (
 	dsSetFont     = 0x40
 	dsCenter      = 0x0800
 	dsModalFrame  = 0x80
-	ssLeft        = 0x0000
+	dsForeground  = 0x0200
+	wsExTopmost   = 0x0008
+	ssNoPrefix    = 0x0080 // "&" in an adapter name is a letter, not a shortcut
 	esAutoHScroll = 0x0080
 	bsDefPushBtn  = 0x0001
 	bsPushButton  = 0x0000
@@ -31,16 +33,17 @@ const (
 	classStatic = 0x0082
 )
 
-// buildLimitDialog lays the dialog out in dialog units: the question, the text box under it, and
+// buildLimitDialog lays the dialog out in dialog units: the question (with room
+// for a refusal above it), the text box under it, and
 // OK / Cancel at the bottom right.
 func buildLimitDialog(prompt string) []byte {
 	const (
 		width  = 230
-		height = 82
+		height = 104
 	)
 	b := &dlgBuilder{}
-	b.u32(dsModalFrame | dsCenter | dsSetFont | dlgPopup | wsCaption | wsSysMenu)
-	b.u32(0) // extended style
+	b.u32(dsModalFrame | dsForeground | dsCenter | dsSetFont | dlgPopup | wsCaption | wsSysMenu)
+	b.u32(wsExTopmost)
 	b.u16(4) // question, text box, OK, Cancel
 	b.u16(0) // x
 	b.u16(0) // y
@@ -52,10 +55,10 @@ func buildLimitDialog(prompt string) []byte {
 	b.u16(9) // point size
 	b.str("Segoe UI")
 
-	b.item(8, 8, width-16, 20, ^uint16(0), classStatic, ssLeft|wsVisible|wsChild, prompt)
-	b.item(8, 30, width-16, 14, dlgEdit, classEdit, wsVisible|wsChild|wsBorder|wsTabStop|esAutoHScroll, "")
-	b.item(width-116, 54, 50, 16, dlgOk, classButton, wsVisible|wsChild|wsTabStop|bsDefPushBtn, "OK")
-	b.item(width-60, 54, 50, 16, dlgCancel, classButton, wsVisible|wsChild|wsTabStop|bsPushButton, "Cancel")
+	b.item(8, 8, width-16, 42, ^uint16(0), classStatic, ssNoPrefix|wsVisible|wsChild, prompt)
+	b.item(8, 54, width-16, 14, dlgEdit, classEdit, wsVisible|wsChild|wsBorder|wsTabStop|esAutoHScroll, "")
+	b.item(width-116, 78, 50, 16, dlgOk, classButton, wsVisible|wsChild|wsTabStop|bsDefPushBtn, "OK")
+	b.item(width-60, 78, 50, 16, dlgCancel, classButton, wsVisible|wsChild|wsTabStop|bsPushButton, "Cancel")
 	return b.buf
 }
 

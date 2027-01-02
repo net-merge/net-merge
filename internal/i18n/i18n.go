@@ -100,8 +100,6 @@ type Dict struct {
 	CustomCapTip string // tooltip of that row
 	// CustomCapPrompt is the question a click on CustomCap asks. %s is the adapter name.
 	CustomCapPrompt string
-	// CustomCapBad is shown when the typed speed is not one ParseLimit accepts. %s is the reason.
-	CustomCapBad string
 
 	// Header and state words.
 	TurningOn     string
@@ -247,7 +245,6 @@ var en = Dict{
 	CustomCap:       "Custom...",
 	CustomCapTip:    "Type a speed in Mbit/s, for example 80. 0, off or unlimited removes the cap.",
 	CustomCapPrompt: "Speed cap for %s, in Mbit/s (0 for unlimited):",
-	CustomCapBad:    "Not a speed cap: %s",
 
 	TurningOn:     "Turning On...",
 	ErrorPrefix:   "Error: ",
@@ -329,7 +326,6 @@ var zh = Dict{
 	CustomCap:       "自定义...",
 	CustomCapTip:    "输入速度，单位为 Mbit/s，例如 80。输入 0、off 或 unlimited 则取消限制。",
 	CustomCapPrompt: "%s 的速度限制，单位为 Mbit/s（0 表示不限制）：",
-	CustomCapBad:    "不是有效的速度限制：%s",
 
 	TurningOn:     "正在开启…",
 	ErrorPrefix:   "错误：",
@@ -411,7 +407,6 @@ var zht = Dict{
 	CustomCap:       "自訂...",
 	CustomCapTip:    "輸入速度，單位為 Mbit/s，例如 80。輸入 0、off 或 unlimited 則取消限制。",
 	CustomCapPrompt: "%s 的速度限制，單位為 Mbit/s（0 表示不限制）：",
-	CustomCapBad:    "不是有效的速度限制：%s",
 
 	TurningOn:     "正在開啟…",
 	ErrorPrefix:   "錯誤：",
@@ -493,7 +488,6 @@ var ja = Dict{
 	CustomCap:       "カスタム...",
 	CustomCapTip:    "速度を Mbit/s で入力します（例: 80）。0、off、unlimited で制限を解除します。",
 	CustomCapPrompt: "%s の速度制限（Mbit/s、0 で無制限）:",
-	CustomCapBad:    "速度制限として無効です: %s",
 
 	TurningOn:     "起動中...",
 	ErrorPrefix:   "エラー：",
@@ -575,7 +569,6 @@ var fr = Dict{
 	CustomCap:       "Personnalisé...",
 	CustomCapTip:    "Saisissez une vitesse en Mbit/s, par exemple 80. 0, off ou unlimited retire le plafond.",
 	CustomCapPrompt: "Plafond pour %s, en Mbit/s (0 pour illimité) :",
-	CustomCapBad:    "Ce n'est pas un plafond : %s",
 
 	TurningOn:     "Activation...",
 	ErrorPrefix:   "Erreur : ",
@@ -657,7 +650,6 @@ var de = Dict{
 	CustomCap:       "Eigene...",
 	CustomCapTip:    "Geschwindigkeit in Mbit/s eingeben, zum Beispiel 80. 0, off oder unlimited hebt die Begrenzung auf.",
 	CustomCapPrompt: "Begrenzung für %s, in Mbit/s (0 für unbegrenzt):",
-	CustomCapBad:    "Keine gültige Begrenzung: %s",
 
 	TurningOn:     "Wird aktiviert...",
 	ErrorPrefix:   "Fehler: ",
@@ -739,7 +731,6 @@ var es = Dict{
 	CustomCap:       "Personalizado...",
 	CustomCapTip:    "Escribe una velocidad en Mbit/s, por ejemplo 80. 0, off o unlimited quita el límite.",
 	CustomCapPrompt: "Límite para %s, en Mbit/s (0 para sin límite):",
-	CustomCapBad:    "No es un límite válido: %s",
 
 	TurningOn:     "Activando...",
 	ErrorPrefix:   "Error: ",

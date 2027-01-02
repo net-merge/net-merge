@@ -6,9 +6,9 @@ entry here before pushing a version tag.
 ## [Unreleased]
 
 ### Added
-- **A custom speed in each adapter's cap menu.** The presets stay; *Custom...* asks for a speed in
-  Mbit/s (the same spellings as `net-merge limit`, including 0 for unlimited) and caps that adapter
-  at once. A speed that is not one of the presets shows on its own ticked row.
+- **A custom speed in each adapter's cap menu** (#156). *Custom...* asks for any speed in Mbit/s and caps
+  that adapter at once; while it is in use the row shows it, for example *Custom (80 Mbit/s)...*. On Linux
+  the row needs `zenity` or `kdialog`.
 
 ## [0.4.8] - 2026-12-27
 

@@ -361,8 +361,9 @@ on your other connection when it is at least as fast; see [Use it](#use-it).
    ticked (the default), net-merge reads the newest release number from GitHub (at start, and again every
    6 hours) and the line says *v0.3.3 (Update Available)* if there is one; click it to open
    [net-merge.org/changelog](https://net-merge.org/changelog): what changed, with the download. Click a connection to cap it at 1, 2, 5, 10, 20, 50 or 100 Mbit/s
-   (or *Unlimited*). For any other speed, from a terminal: `net-merge limit "Ethernet 2" 25` (Mbit/s; 0 or
-   `unlimited` removes the cap), and `net-merge limit` lists what is set. The cap covers its downloads and
+   (or *Unlimited*), or *Custom...* for any other speed (on Linux it needs `zenity` or `kdialog`). From a
+   terminal: `net-merge limit "Ethernet 2" 25` (Mbit/s; 0 or `unlimited` removes the cap), and
+   `net-merge limit` lists what is set. The cap covers its downloads and
    uploads and is remembered after a restart. Only traffic net-merge relays is capped: an app bound directly
    to an adapter (for example qBittorrent on a fixed interface) ignores it.
 6. **Phone hotspots.** A phone that shares its mobile data gets warm when its radio never rests.

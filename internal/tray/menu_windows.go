@@ -66,11 +66,6 @@ func (it *menuItem) AddSubMenuItemCheckbox(title, tooltip string, checked bool) 
 	return newMenuItem(it.w.AddSubMenuItemCheckbox(title, tooltip, checked), it.n.AddSubMenuItemCheckbox(nativeText(title), tooltip, checked))
 }
 
-// AddSubMenuItem adds a plain row (no check mark) to this row's submenu, in both menus.
-func (it *menuItem) AddSubMenuItem(title, tooltip string) *menuItem {
-	return newMenuItem(it.w.AddSubMenuItem(title, tooltip), it.n.AddSubMenuItem(nativeText(title), tooltip))
-}
-
 func (it *menuItem) SetTitle(title string) {
 	it.w.SetTitle(title)
 	it.n.SetTitle(nativeText(title))

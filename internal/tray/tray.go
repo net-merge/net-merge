@@ -56,17 +56,12 @@ type trayUI struct {
 	ap autoPauser
 
 	limitClicks chan limitClick
-	rowMu       sync.Mutex // guards rowNames and otherMbps: the submenu click handlers read them from their own goroutines
+	rowMu       sync.Mutex // guards rowNames: the submenu click handlers read it from their own goroutines
 	rowNames    [trayRows]string
 	limitUnlim  [trayRows]*menuItem
 	limitPreset [trayRows][]*menuItem
-	limitCustom [trayRows]*menuItem // "Custom...": asks for a speed that is not one of the presets
-	// limitOther is the extra ticked row a cap gets when it is not a preset, so the menu still shows
-	// which cap is in use. Nil until the first such cap.
-	limitOther [trayRows]*menuItem
-	otherMbps  [trayRows]float64 // the cap limitOther shows; a click on it sets this, not a row number
-	// askLimit reads a cap from the person using the tray. Tests set it; the real one is a small dialog.
-	askLimit func(adapter string) (string, bool)
+	limitCustom [trayRows]*menuItem // asks for any other speed; nil where no dialog can be shown
+	customTitle [trayRows]string    // what limitCustom shows: GNOME reloads the menu on every SetTitle
 
 	header, toggleItem, v6Item, autoItem, signInItem *menuItem
 	coolItem, gameItem                               *menuItem
@@ -141,25 +136,18 @@ func (u *trayUI) setupMenu() *menuItem {
 		for _, mbitPerSec := range limitPresets {
 			u.limitPreset[i] = append(u.limitPreset[i], addLimit(mbitPerSec, limitText(mbitPerSec)))
 		}
-		// Added while the row is still in the menu, for the same reason as the presets above.
-		// The question is asked here, on the click's own goroutine: the menu goroutine keeps
-		// refreshing while the dialog is open, and a dialog there would freeze it.
-		u.limitCustom[i] = r.AddSubMenuItem(d.CustomCap, d.CustomCapTip)
-		go func(i int) {
-			for range u.limitCustom[i].ClickedCh {
-				click := u.limitClickFor(i, customLimit)
-				text, ok := u.askCustomLimit(click.name)
-				if !ok {
-					continue // cancelled, or the dialog could not be shown
+		if canAskLimit() {
+			it := r.AddSubMenuItemCheckbox(d.CustomCap, d.CustomCapTip, false)
+			u.limitCustom[i], u.customTitle[i] = it, d.CustomCap
+			go func() { // asks here, not on the menu goroutine, which a dialog would freeze
+				for range it.ClickedCh {
+					name := u.rowName(i)
+					if mbitPerSec, ok := customLimit(name, askLimit); ok {
+						u.limitClicks <- limitClick{name: name, mbitPerSec: mbitPerSec}
+					}
 				}
-				mbitPerSec, ok := parseCustomLimit(text)
-				if !ok {
-					u.limitClicks <- limitClick{name: click.name, refused: text}
-					continue
-				}
-				u.limitClicks <- limitClick{name: click.name, mbitPerSec: mbitPerSec}
-			}
-		}(i)
+			}()
+		}
 		// Add the children while the row is still in the menu: on Windows a hidden item is
 		// removed from the menu, so converting it to a submenu afterwards fails and only the
 		// entries added later (when they are first checked) would appear.
@@ -276,8 +264,11 @@ func (u *trayUI) localizeStatic() {
 			u.limitPreset[i][j].SetTitle(limitText(mbitPerSec))
 			u.limitPreset[i][j].SetTooltip(limitTip(mbitPerSec))
 		}
-		u.limitCustom[i].SetTitle(d.CustomCap)
-		u.limitCustom[i].SetTooltip(d.CustomCapTip)
+		if it := u.limitCustom[i]; it != nil {
+			u.customTitle[i] = d.CustomCap // the next refresh adds the speed
+			it.SetTitle(d.CustomCap)
+			it.SetTooltip(d.CustomCapTip)
+		}
 	}
 	u.refreshVersionText()
 }
@@ -435,11 +426,6 @@ func (u *trayUI) onReady() {
 			case mode := <-u.checkClicks:
 				u.setCheck(state.CheckRequest{Mode: mode})
 			case c := <-u.limitClicks:
-				if c.refused != "" {
-					u.lastErr = customLimitError(c.refused)
-					logx.Printf("error: %s\n", u.lastErr)
-					continue
-				}
 				u.applyLimit(c.name, c.mbitPerSec)
 			case <-quit.ClickedCh:
 				systray.Quit()
@@ -936,15 +922,9 @@ func coolTip(mbitPerSec float64) string {
 // limitPresets are the caps offered in each adapter's submenu, in Mbit/s.
 var limitPresets = []float64{1, 2, 5, 10, 20, 50, 100}
 
-// customLimit marks a click on Custom... inside limitClickFor. The click handler asks for the speed
-// itself and sends the answer on, so this value is never applied as a cap.
-const customLimit = -1
-
 type limitClick struct {
-	name       string  // the adapter the row showed when the item was clicked
-	mbitPerSec float64 // the cap to set; ignored when refused is set
-	custom     bool    // Custom... was clicked; only set on the value limitClickFor returns
-	refused    string  // text ParseLimit refused, reported instead of applied
+	name       string // the adapter the row showed when the item was clicked
+	mbitPerSec float64
 }
 
 // setRowName records the adapter row i shows.
@@ -966,26 +946,6 @@ func (u *trayUI) rowName(i int) string {
 // every refresh, so an adapter unplugged while the menu is open puts another one in the same row and
 // a row number would cap that one instead.
 func (u *trayUI) limitClickFor(i int, mbitPerSec float64) limitClick {
-	if mbitPerSec == customLimit {
-		return limitClick{name: u.rowName(i), custom: true}
-	}
-	return limitClick{name: u.rowName(i), mbitPerSec: mbitPerSec}
-}
-
-// setOtherMbps records the cap the extra row of row i shows.
-func (u *trayUI) setOtherMbps(i int, mbitPerSec float64) {
-	u.rowMu.Lock()
-	u.otherMbps[i] = mbitPerSec
-	u.rowMu.Unlock()
-}
-
-// otherLimitClick is a click on the extra row a non-preset cap gets. The speed is the one that row
-// shows now, kept in otherMbps: the same row is reused for the next custom cap, and reading it here
-// means the click sets the cap the person sees.
-func (u *trayUI) otherLimitClick(i int) limitClick {
-	u.rowMu.Lock()
-	mbitPerSec := u.otherMbps[i]
-	u.rowMu.Unlock()
 	return limitClick{name: u.rowName(i), mbitPerSec: mbitPerSec}
 }
 
@@ -1020,54 +980,47 @@ func (u *trayUI) showLimit(row int, mbitPerSec float64) {
 		}
 	}
 	tick(u.limitUnlim[row], mbitPerSec <= 0)
-	preset := false
+	custom := mbitPerSec > 0
 	for i, it := range u.limitPreset[row] {
 		on := math.Abs(limitPresets[i]-mbitPerSec) < 0.01
-		preset = preset || on
+		custom = custom && !on
 		tick(it, on)
 	}
-	u.showOtherLimit(row, mbitPerSec, !preset && mbitPerSec > 0)
-}
-
-// showOtherLimit keeps one extra ticked row for a cap that is not a preset, and hides it otherwise.
-// The row is created the first time it is needed, and only while its adapter row is in the menu.
-func (u *trayUI) showOtherLimit(row int, mbitPerSec float64, on bool) {
-	it := u.limitOther[row]
-	if !on {
-		if it != nil {
-			it.Uncheck()
-			it.Hide()
-		}
-		return
-	}
-	u.setOtherMbps(row, mbitPerSec)
+	it := u.limitCustom[row]
 	if it == nil {
-		it = u.rows[row].AddSubMenuItemCheckbox(limitText(mbitPerSec), limitTip(mbitPerSec), true)
-		u.limitOther[row] = it
-		go func() {
-			for range it.ClickedCh { // clicking it again sets the cap it shows, so the tick stays
-				u.limitClicks <- u.otherLimitClick(row)
-			}
-		}()
 		return
 	}
-	it.SetTitle(limitText(mbitPerSec))
-	it.SetTooltip(limitTip(mbitPerSec))
-	it.Show()
-	it.Check()
+	tick(it, custom)
+	title := i18n.S().CustomCap
+	if custom {
+		title = customTitle(mbitPerSec)
+	}
+	if title != u.customTitle[row] {
+		u.customTitle[row] = title
+		it.SetTitle(title)
+	}
 }
 
-// askCustomLimit asks for a speed for this adapter. ok is false when the question is cancelled or
-// the dialog cannot be shown. It runs on the click's goroutine, never the menu goroutine.
-func (u *trayUI) askCustomLimit(name string) (string, bool) {
-	if name == "" {
-		return "", false
+// customTitle is the Custom... row while it is the cap in use, e.g. "Custom (80 Mbit/s)...".
+func customTitle(mbitPerSec float64) string {
+	return strings.TrimSuffix(i18n.S().CustomCap, "...") + " (" + limitText(mbitPerSec) + ")..."
+}
+
+// customLimit asks for a speed for this adapter until one is typed that `net-merge limit` would take too.
+// ok is false when the question is cancelled.
+func customLimit(name string, ask func(prompt string) (string, bool)) (mbitPerSec float64, ok bool) {
+	question := fmt.Sprintf(i18n.S().CustomCapPrompt, name)
+	for prompt := question; ; {
+		text, ok := ask(prompt)
+		if !ok {
+			return 0, false
+		}
+		mbitPerSec, err := engine.ParseLimit(text)
+		if err == nil {
+			return mbitPerSec, true
+		}
+		prompt = err.Error() + "\n\n" + question
 	}
-	ask := u.askLimit
-	if ask == nil {
-		ask = askLimit
-	}
-	return ask(name)
 }
 
 // applyLimit caps the adapter with this name; 0 removes the cap. It runs on the menu goroutine,
@@ -1080,8 +1033,6 @@ func (u *trayUI) applyLimit(name string, mbitPerSec float64) {
 	if err := state.SaveLimits(u.stateDir, u.sched.Limits()); err != nil {
 		u.lastErr = "speed limit: " + err.Error()
 		logx.Printf("error: %v\n", err)
-	} else if strings.HasPrefix(u.lastErr, customLimitPrefix()) {
-		u.lastErr = "" // the refused speed was replaced by one that was accepted
 	}
 	for i := range u.rowNames {
 		if u.rowName(i) == name {
