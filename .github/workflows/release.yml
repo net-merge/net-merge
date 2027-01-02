@@ -48,6 +48,7 @@ jobs:
     needs: release
     runs-on: windows-11-arm
     continue-on-error: true
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -146,6 +147,8 @@ jobs:
   # Version-less copies of the downloads, for links that always give the newest release.
   aliases:
     needs: [linux, macos, windows-arm64]
+    # Also without Windows Arm64, when that job fails or reaches its time limit.
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.macos.result == 'success' }}
     uses: ./.github/workflows/release-aliases.yml
     with:
       tag: ${{ github.ref_name }}

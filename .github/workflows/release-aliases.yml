@@ -33,10 +33,9 @@ jobs:
             -p "net-merge-$v-macos-universal.tar.gz" -p "net-merge-$v-linux-*.tar.gz"
           mv "net-merge-setup-$v.exe" net-merge-setup.exe
           mv "net-merge-$v-portable.zip" net-merge-portable.zip
-          if [ -e "net-merge-setup-$v-arm64.exe" ]; then # releases can be without Windows Arm64
-            mv "net-merge-setup-$v-arm64.exe" net-merge-setup-arm64.exe
-            mv "net-merge-$v-portable-arm64.zip" net-merge-portable-arm64.zip
-          fi
+          # releases can be without one or both of the Windows Arm64 files
+          if [ -e "net-merge-setup-$v-arm64.exe" ]; then mv "net-merge-setup-$v-arm64.exe" net-merge-setup-arm64.exe; fi
+          if [ -e "net-merge-$v-portable-arm64.zip" ]; then mv "net-merge-$v-portable-arm64.zip" net-merge-portable-arm64.zip; fi
           mv "net-merge-$v-macos-universal.tar.gz" net-merge-macos-universal.tar.gz
           # Linux ones are named after what `uname -m` prints on that CPU
           for p in x86_64:x86_64 aarch64:aarch64 armv7:armv7l armv6:armv6l i686:i686 riscv64:riscv64 \
