@@ -51,8 +51,8 @@ var (
 	arrowUp   = [glyphHeight]string{".X.", "XXX", ".X.", ".X.", ".X.", ".X."}
 )
 
-// speedNumber makes the text drawn for a speed as it comes from mbps: digits and a dot, at most
-// maxNumberWidth wide. A speed too big to fit (1000 Mbit/s and over) shows as 999: the tooltip has it all.
+// speedNumber makes the text drawn for a speed as it comes from Rate: digits and a dot, at most
+// maxNumberWidth wide. A speed too big to fit (1000 and over) shows as 999: the tooltip has it all.
 func speedNumber(s string) string {
 	s = strings.TrimSpace(s)
 	var b strings.Builder
@@ -155,12 +155,12 @@ func speedIconImage(down, up string, merging, darkTaskbar bool, size int) *image
 
 // speedTooltip is the icon's tooltip: the same numbers in full, with their unit. Windows 11 shows the
 // first 64 characters of a tooltip, so this stays well within them.
-func speedTooltip(down, up string, merging bool) string {
+func speedTooltip(down, up, unit string, merging bool) string {
 	state := "net-merge"
 	if !merging {
 		state = "net-merge, paused"
 	}
-	s := state + ": ↓" + strings.TrimSpace(down) + " ↑" + strings.TrimSpace(up) + " Mbps"
+	s := state + ": ↓" + strings.TrimSpace(down) + " ↑" + strings.TrimSpace(up) + unit
 	if r := utf16.Encode([]rune(s)); len(r) > 63 {
 		s = string(utf16.Decode(r[:63]))
 	}

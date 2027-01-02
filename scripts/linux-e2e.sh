@@ -106,7 +106,7 @@ routes=$(ip -4 route show dev net-merge)
 grep -q '0.0.0.0/1' <<<"$routes" && grep -q '128.0.0.0/1' <<<"$routes" &&
     pass "capture routes 0.0.0.0/1 + 128.0.0.0/1 on net-merge" || fail "capture routes missing: $routes"
 mtu=$(cat /sys/class/net/net-merge/mtu)
-[ "$mtu" = 9000 ] && pass "TUN MTU is 9000" || fail "TUN MTU is $mtu, want 9000"
+[ "$mtu" = 10752 ] && pass "TUN MTU is 10752" || fail "TUN MTU is $mtu, want 10752"
 addr=$(ip -4 -o addr show dev net-merge | awk '{print $4}')
 [ "$addr" = 198.18.1.1/24 ] && pass "TUN moved to 198.18.1.1/24, off the other app's 198.18.0.1/30" ||
     fail "TUN address is $addr, want 198.18.1.1/24"

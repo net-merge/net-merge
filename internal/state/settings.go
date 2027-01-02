@@ -23,6 +23,8 @@ type Settings struct {
 	NoUpdateCheck bool `json:"no_update_check"`
 	// HideSpeed is the unticked Show Speed box (macOS menu bar). Stored the negative way: on by default.
 	HideSpeed bool `json:"hide_speed"`
+	// Megabytes is the ticked "speeds in MB/s" box: speeds show in MB/s instead of Mbps. Off by default.
+	Megabytes bool `json:"megabytes"`
 	// MenuSpeeds is the ticked "live speeds in menu" box (GNOME only): off by default, because every
 	// update makes GNOME Shell reload the menu.
 	MenuSpeeds bool `json:"menu_speeds"`

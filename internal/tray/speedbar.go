@@ -1,5 +1,7 @@
 package tray
 
+import "strings"
+
 // Where the speed text goes on the Windows taskbar (see speedbar_windows.go). Kept free of Windows calls so
 // it can be tested anywhere.
 
@@ -8,6 +10,11 @@ type box struct{ left, top, right, bottom int }
 
 func (b box) w() int { return b.right - b.left }
 func (b box) h() int { return b.bottom - b.top }
+
+// barUnit is a RateUnit as the taskbar has it, with a slash: "Mb/s" or "MB/s".
+func barUnit(unit string) string {
+	return strings.Replace(strings.TrimSpace(unit), "Mbps", "Mb/s", 1)
+}
 
 // speedBarBox places a text w pixels wide left of the notification area, as tall as the taskbar, and left of
 // what other programs (TrafficMonitor, for one) already show there. fits is false where such a text can't

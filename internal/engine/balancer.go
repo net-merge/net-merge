@@ -132,44 +132,100 @@ func classify(err error) dialClass {
 // DialTCP connects to host:port over one NIC, failing over to the others on link-level errors.
 // On success the caller owns the returned slot and must Relay or Release it.
 func (b *Balancer) DialTCP(ctx context.Context, host string, port int) (net.Conn, *Slot, Family, error) {
+	return b.dialTCP(ctx, host, port, (*net.Dialer).DialContext)
+}
+
+type tcpDialFunc func(*net.Dialer, context.Context, string, string) (net.Conn, error)
+
+func (b *Balancer) dialTCP(ctx context.Context, host string, port int, dial tcpDialFunc) (net.Conn, *Slot, Family, error) {
 	// The destination's family decides which NIC address is used; a host name stays IPv4.
 	f, network := Fam4, "tcp4"
 	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
 		f, network = Fam6, "tcp6"
 	}
+	address := net.JoinHostPort(host, strconv.Itoa(port))
 	tried := map[string]struct{}{}
+	var silent *Slot
+	var silentAddr *slotAddr
 	rep := byte(repFailure)
 	var lastErr error = errors.New("no usable network adapter")
 	if f == Fam6 {
 		rep, lastErr = repNetUnreachable, errors.New("no usable IPv6 adapter")
 	}
 	for {
-		sl := b.S.AcquireFor(f, tried)
+		sl, path := b.S.acquire(f, tried, 0)
 		if sl == nil {
 			return nil, nil, f, &dialError{rep: rep, err: lastErr}
 		}
 		tried[sl.key] = struct{}{}
 		d := net.Dialer{
-			LocalAddr: &net.TCPAddr{IP: sl.ip(f)},              // binding the source IP pins the flow to this NIC
-			Control:   nics.ForceEgress(sl.Index(), f == Fam6), // and this forces egress even if the TUN's routes match
+			LocalAddr: &net.TCPAddr{IP: path.addr.ip(f)},       // binding the source IP pins the flow to this NIC
+			Control:   nics.ForceEgress(path.index, f == Fam6), // and this forces egress even if the TUN's routes match
 			Timeout:   b.ConnectTimeout,
 			KeepAlive: b.S.keepAlive(sl),
 		}
-		conn, err := d.DialContext(ctx, network, net.JoinHostPort(host, strconv.Itoa(port)))
+		// The TUN gives all attempts together five seconds. A silent link could
+		// exhaust that before the next adapter got a turn. Share the remaining
+		// time, keeping the dialer's own Timeout as an upper bound.
+		if deadline, ok := ctx.Deadline(); ok && path.candidates > 1 {
+			now := time.Now()
+			d.Deadline = now.Add(deadline.Sub(now) / time.Duration(path.candidates))
+		}
+		conn, err := dial(&d, ctx, network, address)
 		if err == nil {
+			if silent != nil {
+				b.preferBackup(silent, silentAddr, f)
+			}
 			return conn, sl, f, nil
 		}
 		b.S.ReleaseFor(sl, f)
 		c := classify(err)
-		if c.linkDown {
-			b.S.Fail(sl, f, b.FailCooldown)
-		} else if c.retry && ctx.Err() == nil { // not when the caller gave up: that says nothing about the link
-			b.S.Suspect(sl, f)
+		var dns *net.DNSError
+		if !d.Deadline.IsZero() && errors.As(err, &dns) && dns.Timeout() {
+			// A SOCKS hostname lookup shares this attempt's deadline. The
+			// resolver timing out is not evidence against the selected link.
+			c.retry = true
+		} else if c.retry && ctx.Err() == nil {
+			b.dialFailed(sl, f, path, c.linkDown)
+			if !c.linkDown {
+				silent, silentAddr = sl, path.addr
+			}
 		}
 		rep, lastErr = c.rep, err
 		if !c.retry || ctx.Err() != nil {
 			return nil, nil, f, &dialError{rep: rep, err: err}
 		}
+	}
+}
+
+// A timeout alone could be the server. If the same dial succeeds over
+// another adapter, spare the next few connections a repeat of that wait.
+// Keep the silent path as a fallback and never extend a hard failure's cooldown.
+func (b *Balancer) preferBackup(sl *Slot, addr *slotAddr, f Family) {
+	b.S.mu.Lock()
+	defer b.S.mu.Unlock()
+	failed := sl.timedOut[f]
+	if !sl.present || sl.addr.Load() != addr || failed.IsZero() || sl.heard[f].After(failed) || sl.carrying(f) {
+		return
+	}
+	until := failed.Add(min(probeEveryDown, b.FailCooldown))
+	if until.After(sl.downUntil[f]) {
+		sl.downUntil[f] = until
+	}
+}
+
+// A dial may finish after the adapter was unplugged and its slot reused.
+// Don't sideline the replacement or bring its next probe forward.
+func (b *Balancer) dialFailed(sl *Slot, f Family, path dialPath, linkDown bool) {
+	b.S.mu.Lock()
+	defer b.S.mu.Unlock()
+	if !sl.present || sl.addr.Load() != path.addr {
+		return
+	}
+	if linkDown {
+		b.S.failLocked(sl, f, b.FailCooldown)
+	} else {
+		b.S.suspectLocked(sl, f)
 	}
 }
 
@@ -189,33 +245,31 @@ var bufPool = sync.Pool{New: func() any { b := make([]byte, 128<<10); return &b 
 func Relay(client, upstream net.Conn, sl *Slot, f Family, s *Scheduler) {
 	activity := s.track(sl, f)
 	var wg sync.WaitGroup
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
-			s.untrack(sl, f, activity)
-			s.ReleaseFor(sl, f)
-		})
-	} // at the first half-close, see slotConn
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		pump(upstream, client, &sl.bytesOut[f], sl, false, activity)
-		release()
 	}()
 	pump(client, upstream, &sl.bytesIn[f], sl, true, activity)
-	release()
+	// As in slotConn, count the download even if the client already
+	// finished sending. A client lingering after the reply costs no slot.
+	s.untrack(sl, f, activity)
+	s.ReleaseFor(sl, f)
 	wg.Wait()
 	client.Close()
 	upstream.Close()
 }
 
 func pump(dst, src net.Conn, counter *atomic.Int64, sl *Slot, down bool, activity *flowActivity) {
+	var window localWindow
+	defer window.release()
 	bp := bufPool.Get().(*[]byte)
 	defer bufPool.Put(bp)
 	buf := *bp
 	for {
 		n, err := src.Read(buf)
 		if n > 0 {
+			window.observe(src, sl, n, true)
 			activity.bytes.Add(int64(n))
 			counter.Add(int64(n))
 			if _, werr := sl.writePaced(dst, buf[:n], down); werr != nil {

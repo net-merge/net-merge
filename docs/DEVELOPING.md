@@ -18,7 +18,7 @@ net-merge version
 ```
 
 Flags for `tray`/`run`/`socks`: `-include "WiFi,Ethernet"` (only these adapters), `-weight "Name=3"`
-(fixed weight instead of measured), `-ipv6 auto|on|off`, `-mtu 9000` (virtual adapter MTU, see below),
+(fixed weight instead of measured), `-ipv6 auto|on|off`, `-mtu 10752` (virtual adapter MTU, see below),
 `-pprof 127.0.0.1:6060` (Go profiler, loopback only), `-log file`, `-phone-cooling` (hold a phone hotspot
 to `-phone-cool` after long heavy use; default: the tray's saved choice, off unless ticked), `-phone-cool 20`
 (Mbit/s for that, 0 = never), `-phone "Name"` (treat this adapter as a phone hotspot too).
@@ -53,29 +53,64 @@ The app's connection ends inside the userland stack. net-merge then opens a seco
 - Flows entering the TUN are terminated in a userland TCP/IP stack (tun2socks/gVisor) and re-dialed from
   a chosen adapter: the socket is bound to that adapter's source IP and forced out of it with
   `IP_UNICAST_IF` (Windows), `SO_BINDTOIFINDEX` (Linux) or `IP_BOUND_IF` (macOS, plus a scoped default route per adapter so the bound lookup still works), so it can never loop back into the TUN.
-- The virtual adapter runs at MTU 9000 (both the OS and the userland stack). Its traffic never leaves
-  the machine, so the links' 1500 doesn't apply, and bigger packets cost far less CPU: measured about
-  3x less CPU per Mbit/s than at 1500 (0.18 vs 0.54 cores per 100 Mbit/s). `-mtu` changes it.
+- The virtual adapter and the userland TCP stack use MTU 10752. This fits 10 KiB of payload
+  plus room for TCP and IP headers per segment. A full 20 KiB relay write takes two segments.
+  Larger MTUs also increase the buffer allocated for small incoming packets, including ACKs.
+  The virtual packets stay on the machine. Physical links use their own MTUs. Use `-mtu 9000`
+  to select the previous value.
+- On Windows, the virtual TCP stack uses selective acknowledgements (SACK) with
+  duplicate ACKs and retransmission timers for loss recovery. In the pinned gVisor,
+  `detectLoss` in `tcp/rack.go` can flag later segments as lost when their send
+  timestamps tie with an acknowledged segment. Such ties are common during bulk
+  transfers on Windows. Disabling RACK also disables tail loss probes.
+- The local Windows stack uses a 100 ms minimum retransmission timeout. Its
+  initial timeout stays at one second if gVisor measures a zero-duration
+  handshake, even with a lower minimum. Before sending a virtual SYN-ACK,
+  we let the monotonic clock advance once. This costs a timer tick at setup
+  (typically 0.5–1 ms on the test machine, potentially longer on other systems).
+  Established transfers keep adaptive timeouts and exponential backoff.
+  Host TCP settings stay unchanged. Recheck both the initial timeout and
+  the RACK timestamp comparison when upgrading gVisor.
 - Adapters are detected automatically and re-scanned every 3 s. Only real hardware with a default route
   is used (on Linux: interfaces backed by a device in sysfs, with a default route in any routing table; on macOS: `enN` interfaces and TetherKit's `fethN`, with a default route): tunnels, VPNs (Tailscale, WireGuard, ...), virtual switches and LAN-only adapters are skipped
   (`net-merge list` shows why).
 - Each adapter and each address family is probed for real internet access. A tether with no data or a
   captive-portal Wi-Fi gets no flows; a recovered link rejoins within seconds.
 - Automatic balancing sends flows to the adapter with the lowest (busy flows + 1) / weight,
-  discounting TCP sockets with no data for two seconds. Connecting sockets still count as busy.
+  discounting TCP sockets with no data for two seconds. The scheduler counts idle sockets during
+  its regular sampling pass and adjusts the count on close. Connecting sockets still count as busy.
   Weights update every second from smoothed throughput estimates, separately for IPv4 and IPv6
   (a link can be fast over native IPv6 and slow over translated IPv4). Idle low estimates
-  recover up to half the best link's capacity, never to equal preference. Address changes
-  reset the affected family's estimate. Static weights retain least-open-flows scheduling;
-  scheduling respects health filtering, cooldowns and retry exclusions. Existing flows
+  recover up to half the best link's capacity, never to equal preference. For caps below the
+  measurement threshold (0.4 Mbit/s), the cap itself supplies the scheduling estimate.
+  A busy uncapped link can slow down much faster than the estimate decays. If two or more
+  TCP transfers each move at least 8 KiB/s and the link falls below 40% of its estimate in
+  the same direction for three seconds, the scheduler temporarily uses the observed rate.
+  This requires at least an average share of busy flows to start. The normal weight floor
+  returns when the rate reaches 60% of the estimate or fewer than two transfers
+  are making that progress.
+  When a healthy link and the fastest link each sustain at least 60% of their
+  estimated throughput in the same direction for three seconds across multiple
+  TCP transfers, weights can follow their speed ratio down to 0.05. This lets a
+  stable 100/25 Mbit/s pair divide twenty parallel transfers 16/4. A single slow
+  transfer or an idle link still gets the normal 0.5 floor.
+  Address changes reset the affected family's estimate. Reconnection resets both families.
+  Static weights retain least-open-flows scheduling. Existing flows
   stay pinned to their original adapter; no background speed tests are used.
+- TCP dials share the remaining connection deadline among untried adapters. A stalled first
+  attempt on two working links gets half the remaining time, and the second gets the rest.
+  Adapters marked down or in cooldown only share the budget when no other link is available.
+  A single eligible adapter keeps the full deadline subject to the per-dial timeout.
+  When another adapter reaches the same destination after a timeout, the silent path
+  remains available as a fallback but gets up to four seconds to recover.
 - Phone hotspots (`internal/engine/phone.go`): a phone sharing its mobile data has no fan, and a radio
   that is woken by every probe, keep-alive and flow never rests. An iPhone hotspot is recognised by its
   address (Personal Hotspot always hands out an address in `172.20.10.0/28` with a /28 mask; both are
   checked, since `172.20.0.0/16` office networks can hand out `172.20.10.x` too) or its description
   (`iPhone USB`, `Apple Mobile Device Ethernet`, `ipheth`); `-phone` adds others. For those links, always:
-  a healthy phone is probed every 2 minutes instead of every 15 s, not at all while traffic arrives over
-  it (that proves the same), and at once after a connect timeout; idle upstream sockets on it use a
+  a healthy phone is probed every 2 minutes and incoming traffic can stand in for a routine check.
+  A connect timeout queues a check even during that interval. Successful timeout-driven checks
+  increase the minimum interval from 15 seconds up to 2 minutes. Idle upstream sockets use a
   2-minute TCP keep-alive instead of 30 s; and a new flow skips the phone when other links in its tier
   are measured, at least as fast as the phone for that address family (`peak`), and carry fewer than 3
   busy flows and less than 1 Mbit/s. A faster or unmeasured phone is scheduled as usual, so none of this
@@ -121,7 +156,19 @@ and autostart. OS-specific code lives in `_windows.go` / `_linux.go` / `_darwin.
 Nix package and NixOS module are in `nix/`; after changing Go dependencies, update `vendorHash` in
 `nix/package.nix` (`nix build` prints the new one).
 
-`go test -run xxx -bench Relay ./...` measures the relay data path (about 3 GB/s over loopback).
+Use `go test -run '^$' -bench Relay -benchtime=8192x ./internal/engine` for uncapped SOCKS
+throughput with one and eight streams. For the TCP download leg through the tunnel, use
+`go test -run '^$' -bench TUN -cpu 4 -benchtime=1024x -count 5 ./internal/tun`.
+`BenchmarkTUNDownload` measures one path. `BenchmarkTUNHealthy` uses two loopback
+addresses and verifies that both carry equal byte counts through one shared virtual
+stack. The virtual TCP endpoints use fixed ports and a fixed dispatcher seed for
+reproducible worker assignment. Compare `retransmits/MiB` alongside throughput on
+the lossless link. The `segments/MiB` counter includes receiver acknowledgements.
+On Windows, `go test -run TestWindowsTunnelTCPRecovery ./internal/tun` drops a data
+segment during a bulk transfer, the only segment of a short transfer, and the
+final segment after an acknowledged prefix. It checks the sender's timer and
+verifies that the original payload arrives before the sender closes its write side.
+Each iteration transfers 256 KiB. Neither benchmark changes routes or measures WAN speed.
 
 Don't benchmark against speed.cloudflare.com repeatedly: it rate-limits the IP (HTTP 429) after a few
 large downloads and the numbers become meaningless.

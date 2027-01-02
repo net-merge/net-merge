@@ -42,6 +42,28 @@ jobs:
             gh release create $tag $files --title $title --notes-file release-notes.md
           }
 
+  # Adds the Windows Arm64 installer and portable zip to the release the job above creates. If this
+  # fails, the release goes out without them.
+  windows-arm64:
+    needs: release
+    runs-on: windows-11-arm
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        shell: pwsh
+        run: scripts/build.ps1 -Version ('${{ github.ref_name }}'.TrimStart('v')) -RepoUrl "${{ github.server_url }}/${{ github.repository }}"
+      - name: Upload to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload '${{ github.ref_name }}' (Get-ChildItem dist/net-merge-*-arm64.*) --clobber
+
   # Adds the Linux builds to the release the Windows job creates: for every CPU a tarball, a .deb,
   # .rpm, .apk and an Arch package. Pure Go, so no cgo and no cross-compiler: one runner builds them all.
   linux:
@@ -123,7 +145,7 @@ jobs:
 
   # Version-less copies of the downloads, for links that always give the newest release.
   aliases:
-    needs: [linux, macos]
+    needs: [linux, macos, windows-arm64]
     uses: ./.github/workflows/release-aliases.yml
     with:
       tag: ${{ github.ref_name }}

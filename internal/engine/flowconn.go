@@ -20,6 +20,7 @@ type slotConn struct {
 	s        *Scheduler
 	once     sync.Once
 	activity *flowActivity
+	window   localWindow
 }
 
 func (c *slotConn) Read(p []byte) (int, error) {
@@ -32,6 +33,7 @@ func (c *slotConn) Read(p []byte) (int, error) {
 		if c.activity != nil {
 			c.activity.bytes.Add(int64(n))
 		}
+		c.window.observe(c.TCPConn, c.sl, n, false)
 		c.sl.throttle(true, n)
 	}
 	return n, err
@@ -46,19 +48,18 @@ func (c *slotConn) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// release frees the slot's balancing count. It happens at the first half-close, not at the final
-// Close: the relay can keep a finished flow open for up to a minute waiting for the peer's FIN,
-// and counting those as active would steer new flows away from the NIC that just finished.
+// Finishing a request (CloseWrite) can be the start of a long download.
+// Release when the response ends, without waiting for the client's FIN.
 func (c *slotConn) release() {
 	c.once.Do(func() {
+		c.window.release()
 		c.s.untrack(c.sl, c.fam, c.activity)
 		c.s.ReleaseFor(c.sl, c.fam)
 	})
 }
 
-func (c *slotConn) CloseRead() error  { c.release(); return c.TCPConn.CloseRead() }
-func (c *slotConn) CloseWrite() error { c.release(); return c.TCPConn.CloseWrite() }
-func (c *slotConn) Close() error      { c.release(); return c.TCPConn.Close() }
+func (c *slotConn) CloseRead() error { c.release(); return c.TCPConn.CloseRead() }
+func (c *slotConn) Close() error     { c.release(); return c.TCPConn.Close() }
 
 // DialPinned is DialTCP for front-ends that hand the conn to someone else to pump.
 func (b *Balancer) DialPinned(ctx context.Context, host string, port int) (net.Conn, error) {
@@ -209,17 +210,17 @@ func (b *Balancer) ListenUDP(ctx context.Context, f Family, appPort uint16) (net
 	tried := map[string]struct{}{}
 	lastErr := errors.New("no usable network adapter")
 	for {
-		sl := b.S.AcquireUDP(f, tried, appPort)
+		sl, path := b.S.acquire(f, tried, appPort)
 		if sl == nil {
 			return nil, lastErr
 		}
 		tried[sl.key] = struct{}{}
-		lc := net.ListenConfig{Control: nics.ForceEgress(sl.Index(), f == Fam6)}
-		pc, err := lc.ListenPacket(ctx, network, net.JoinHostPort(sl.ip(f).String(), "0"))
+		lc := net.ListenConfig{Control: nics.ForceEgress(path.index, f == Fam6)}
+		pc, err := lc.ListenPacket(ctx, network, net.JoinHostPort(path.addr.ip(f).String(), "0"))
 		b.S.ReleaseFor(sl, f)
 		if err != nil {
-			if classify(err).linkDown {
-				b.S.Fail(sl, f, b.FailCooldown)
+			if classify(err).linkDown && ctx.Err() == nil {
+				b.dialFailed(sl, f, path, true)
 			}
 			lastErr = err
 			continue

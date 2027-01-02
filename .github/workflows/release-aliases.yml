@@ -29,9 +29,14 @@ jobs:
           v=${TAG#v}
           mkdir aliases && cd aliases
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "net-merge-setup-$v.exe" -p "net-merge-$v-portable.zip" \
+            -p "net-merge-setup-$v-arm64.exe" -p "net-merge-$v-portable-arm64.zip" \
             -p "net-merge-$v-macos-universal.tar.gz" -p "net-merge-$v-linux-*.tar.gz"
           mv "net-merge-setup-$v.exe" net-merge-setup.exe
           mv "net-merge-$v-portable.zip" net-merge-portable.zip
+          if [ -e "net-merge-setup-$v-arm64.exe" ]; then # releases can be without Windows Arm64
+            mv "net-merge-setup-$v-arm64.exe" net-merge-setup-arm64.exe
+            mv "net-merge-$v-portable-arm64.zip" net-merge-portable-arm64.zip
+          fi
           mv "net-merge-$v-macos-universal.tar.gz" net-merge-macos-universal.tar.gz
           # Linux ones are named after what `uname -m` prints on that CPU
           for p in x86_64:x86_64 aarch64:aarch64 armv7:armv7l armv6:armv6l i686:i686 riscv64:riscv64 \

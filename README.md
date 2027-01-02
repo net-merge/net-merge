@@ -169,6 +169,8 @@ curl -fsSL https://github.com/net-merge/net-merge/releases/latest/download/net-m
 **Windows by hand**: download [net-merge-setup.exe](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-setup.exe)
 and run it. Windows may warn because the app is not signed yet: click *More info*, then *Run anyway*.
 There is also a [portable zip](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-portable.zip).
+On an Arm64 PC take the [Arm64 installer](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-setup-arm64.exe)
+or [Arm64 portable zip](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-portable-arm64.zip).
 
 Then start it with `net-merge tray` (Linux, macOS) or from the Start menu (Windows).
 </details>
@@ -356,7 +358,8 @@ on your other connection when it is at least as fast; see [Use it](#use-it).
    `net-merge tray -auto-pause=false`.
 4. **Hover** the icon to see the speed of each connection and the total.
 5. **Right-click** the icon (on Mac, click it) to open the menu. It shows each connection's speed (in
-   Mbps), and the buttons *Pause Merging* / *Start Merging* and *Quit*. The
+   Mbps, or in megabytes per second if you tick *Speeds In MB/s*), and the buttons
+   *Pause Merging* / *Start Merging* and *Quit*. The
    line above *Quit* is the version you are running, like `v0.3.3`. With *Check For Updates*
    ticked (the default), net-merge reads the newest release number from GitHub (at start, and again every
    6 hours) and the line says *v0.3.3 (Update Available)* if there is one; click it to open
@@ -594,6 +597,7 @@ and KStatusNotifierItem Support* extension).
 ```
 
 Add `"custom/net-merge"` to `modules-right`. The two clicks switch a running `net-merge tray` or `run`.
+The speeds are in Mbps, or in MB/s if *Speeds In MB/s* is ticked in the tray menu.
 </details>
 
 <details>

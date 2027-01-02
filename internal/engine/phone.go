@@ -99,13 +99,36 @@ func (s *Scheduler) standby(pool []*Slot, f Family) []*Slot {
 			continue
 		}
 		others = append(others, sl)
-		busy += sl.busy(Fam4) + sl.busy(Fam6)
+		load := sl.busy(f)
+		if load > 0 && sl.downloading(f) {
+			return pool
+		}
+		busy += load + sl.busy(1-f)
 		rate += sl.rate()
 	}
 	if len(others) == 0 || busy >= standbyFlows || rate >= standbyRate {
 		return pool
 	}
 	return others
+}
+
+// A second request can arrive before the next one-second sample. A
+// download split across that boundary should also wake a standby phone.
+// Only combine samples if a live transfer spans both of them.
+func (sl *Slot) downloading(f Family) bool {
+	pending := sl.bytesIn[f].Load() - sl.lastIn[f]
+	if pending >= standbyRate {
+		return true
+	}
+	// Credit at most one second at the previous download rate.
+	if pending > 0 && sl.rateIn[f] >= float64(standbyRate-pending) {
+		for a := range sl.flows[f] {
+			if a.idle == 0 && a.last > 0 && a.bytes.Load() > a.last {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // rate is what net-merge relayed over this link in the last tick, both families, in bytes/s.
@@ -173,22 +196,26 @@ func (s *Scheduler) applyLimit(sl *Slot) {
 func (s *Scheduler) Suspect(sl *Slot, f Family) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.suspectLocked(sl, f)
+}
+
+func (s *Scheduler) suspectLocked(sl *Slot, f Family) {
 	sl.timedOut[f] = s.now()
-	if sl.state[f] == stateUp && s.now().Sub(sl.lastProbe[f]) >= max(probeEveryUp, sl.suspectWait[f]) {
+	// Queue even an early timeout. probeDue enforces the wait without
+	// requiring another connection to time out once the wait is over.
+	if sl.state[f] == stateUp {
 		sl.suspect[f] = true
 	}
 }
 
-// suspectResult learns from the result of a probe that Suspect brought forward. The caller holds
-// s.mu.
+// A decisive probe settles any timeouts, including one that arrived while the
+// probe was in flight. Only a successful timeout-driven check raises the wait.
 func (sl *Slot) suspectResult(f Family, up bool) {
-	if !sl.probedSuspect[f] {
-		return
+	sl.suspect[f], sl.timedOut[f] = false, time.Time{}
+	if !up {
+		sl.suspectWait[f] = 0
+	} else if sl.probedSuspect[f] {
+		sl.suspectWait[f] = min(probeEveryPhone, max(2*probeEveryUp, 2*sl.suspectWait[f]))
 	}
 	sl.probedSuspect[f] = false
-	if up {
-		sl.suspectWait[f] = min(probeEveryPhone, max(2*probeEveryUp, 2*sl.suspectWait[f]))
-	} else {
-		sl.suspectWait[f] = 0
-	}
 }
