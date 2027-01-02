@@ -506,6 +506,12 @@ func TestUpdateRefreshesTheInterfaceIndex(t *testing.T) {
 	}
 	s.Update(nil)
 	held.linkPrimed = true
+	held.linkRateIn = 1e6
+	held.state[Fam4] = stateUp
+	held.weight[Fam4], held.peak[Fam4] = 0.5, 1e6
+	held.lastProbe[Fam4] = time.Now()
+	held.probing[Fam4].Store(true)
+	s.SetAuto(true)
 	a.Index = 7
 	s.Update([]nics.Nic{a})
 	if len(s.slots) != 1 || s.slots[0] != held {
@@ -514,16 +520,33 @@ func TestUpdateRefreshesTheInterfaceIndex(t *testing.T) {
 	if got := held.Index(); got != 7 {
 		t.Fatalf("slot index is %d after the adapter came back as 7", got)
 	}
-	if held.linkPrimed {
+	if held.linkPrimed || held.linkRateIn != 0 {
 		t.Fatal("OS counters of the old index were kept as the baseline for the new one")
+	}
+	s.SetState(held, Fam4, false) // a late result from the old interface
+	held.probing[Fam4].Store(false)
+	if held.state[Fam4] != stateUnknown || held.peak[Fam4] != 0 || held.weight[Fam4] != 1 {
+		t.Fatal("the new interface inherited the old one's health or speed")
+	}
+	if jobs := s.probeDue(); len(jobs) != 1 || jobs[0].sl != held {
+		t.Fatal("the replacement interface was not probed immediately")
 	}
 
 	// A re-scan that finds the same index changes nothing.
+	s.SetState(held, Fam4, true)
+	held.probing[Fam4].Store(false)
 	held.linkPrimed = true
 	s.Update([]nics.Nic{a})
-	if held.Index() != 7 || !held.linkPrimed {
+	if held.Index() != 7 || !held.linkPrimed || held.state[Fam4] != stateUp {
 		t.Fatalf("an unchanged index reset the slot: index %d, primed %v", held.Index(), held.linkPrimed)
 	}
+	// Even the same address and index need a fresh check after a disappearance.
+	s.Update(nil)
+	s.Update([]nics.Nic{a})
+	if held.state[Fam4] != stateUnknown || len(s.probeDue()) != 1 {
+		t.Fatal("reattached adapter kept its previous health")
+	}
+	s.Release(held)
 }
 
 // A full mobile link answers a probe too late. While data is still arriving it is not offline.
@@ -839,6 +862,18 @@ func TestGameModeKeepsTheGameOnItsLink(t *testing.T) {
 }
 
 func TestDownAdapterDoesNotBreakAutoWeights(t *testing.T) {
+	t.Run("a link in cooldown cannot reset healthy weights", func(t *testing.T) {
+		s := NewScheduler([]nics.Nic{nic("a", "10.0.0.1", 1), nic("b", "10.0.0.2", 1), nic("c", "10.0.0.3", 1)})
+		s.SetAuto(true)
+		s.slots[0].bytesIn[Fam4].Add(10e6)
+		s.slots[1].bytesIn[Fam4].Add(5e6)
+		s.Fail(s.slots[2], Fam4, time.Minute)
+		s.Tick(time.Second)
+		if got := s.slots[1].weight[Fam4]; got != 0.5 {
+			t.Fatalf("unmeasured adapter in cooldown forced weight %g, want 0.5", got)
+		}
+	})
+
 	t.Run("unmeasured down adapter does not disable auto-weights or defeat cap", func(t *testing.T) {
 		s := NewScheduler([]nics.Nic{
 			nic("fast", "10.0.0.1", 1),

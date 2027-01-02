@@ -274,8 +274,11 @@ func (s *Scheduler) probeDue() []probeJob {
 				// phone that is up is probed rarely, and not at all while traffic arrives over
 				// it: that proves as much as a probe does. A timed-out connection brings the
 				// probe forward (see Suspect).
-				if sl.phone.Load() && !sl.suspect[f] && !sl.recheck[f] {
+				if sl.phone.Load() && !sl.recheck[f] {
 					every = probeEveryPhone
+					if sl.suspect[f] {
+						every = max(probeEveryUp, sl.suspectWait[f])
+					}
 				}
 			}
 			if now.Sub(sl.lastProbe[f]) < every {
@@ -283,9 +286,8 @@ func (s *Scheduler) probeDue() []probeJob {
 			}
 			// Data arriving now, not just some time ago, stands in for the probe. The probe stays
 			// due, so it runs once the data stops: a phone that lost its signal mid-transfer is
-			// found within probeEveryUp, not probeEveryPhone after the last skipped probe. Probes
-			// are still at least probeEveryPhone apart.
-			if every == probeEveryPhone && now.Sub(sl.heard[f]) < probeEveryUp {
+			// found within probeEveryUp. A queued check still runs at maximum backoff.
+			if every == probeEveryPhone && !sl.suspect[f] && now.Sub(sl.heard[f]) < probeEveryUp {
 				continue
 			}
 			sl.probedSuspect[f] = sl.suspect[f] && !sl.recheck[f]

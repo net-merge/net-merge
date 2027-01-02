@@ -173,22 +173,26 @@ func (s *Scheduler) applyLimit(sl *Slot) {
 func (s *Scheduler) Suspect(sl *Slot, f Family) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.suspectLocked(sl, f)
+}
+
+func (s *Scheduler) suspectLocked(sl *Slot, f Family) {
 	sl.timedOut[f] = s.now()
-	if sl.state[f] == stateUp && s.now().Sub(sl.lastProbe[f]) >= max(probeEveryUp, sl.suspectWait[f]) {
+	// Queue even an early timeout. probeDue enforces the wait without
+	// requiring another connection to time out once the wait is over.
+	if sl.state[f] == stateUp {
 		sl.suspect[f] = true
 	}
 }
 
-// suspectResult learns from the result of a probe that Suspect brought forward. The caller holds
-// s.mu.
+// A decisive probe settles any timeouts, including one that arrived while the
+// probe was in flight. Only a successful timeout-driven check raises the wait.
 func (sl *Slot) suspectResult(f Family, up bool) {
-	if !sl.probedSuspect[f] {
-		return
+	sl.suspect[f], sl.timedOut[f] = false, time.Time{}
+	if !up {
+		sl.suspectWait[f] = 0
+	} else if sl.probedSuspect[f] {
+		sl.suspectWait[f] = min(probeEveryPhone, max(2*probeEveryUp, 2*sl.suspectWait[f]))
 	}
 	sl.probedSuspect[f] = false
-	if up {
-		sl.suspectWait[f] = min(probeEveryPhone, max(2*probeEveryUp, 2*sl.suspectWait[f]))
-	} else {
-		sl.suspectWait[f] = 0
-	}
 }

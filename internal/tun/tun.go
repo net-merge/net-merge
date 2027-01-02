@@ -153,11 +153,11 @@ type Tun struct {
 }
 
 // DefaultMTU is the TUN's MTU, used both by the userland stack and by the OS. TUN traffic never
-// leaves the machine (flows are re-dialed with normal sockets), so it isn't bound by the links'
-// 1500. Bigger packets mean far fewer per-packet trips through the userland stack: about 6x fewer
-// for bulk TCP at 9000. Not 65535: the TUN library allocates a full-MTU buffer for every inbound
-// packet, even a 40-byte ACK.
-const DefaultMTU = 9000
+// leaves the machine. Two 10 KiB TCP payloads plus room for headers carry a
+// full 20 KiB tun2socks relay write in two segments. At 9000 it took three.
+// Keep the margin small since the device allocates a full MTU on each read,
+// including ACKs. The physical adapters keep their own MTUs.
+const DefaultMTU = 10<<10 + 512
 
 // udpSessionTimeout ends idle UDP sessions sooner than tun2socks' 60s. Torrent DHT opens a session
 // per peer queried, each holding a socket, two goroutines and two 64 KB buffers. 30s stays above the
@@ -177,6 +177,13 @@ func (t *Tun) IsOn() bool {
 // virtual links such as a TetherKit phone, so pausing and resuming must never touch the adapter.
 var keepDevice bool
 
+// Applied after the tun2socks defaults. The local relay tests and benchmarks
+// use the same TCP configuration as the virtual adapter.
+var stackOptions = []option.Option{option.WithTCPModerateReceiveBuffer(true)}
+
+// Windows also needs a measurable round trip on the virtual TCP handshake.
+var stackLink = func(link stack.LinkEndpoint) stack.LinkEndpoint { return link }
+
 // open creates the adapter and the userland stack, without capturing anything yet.
 func (t *Tun) open() error {
 	// "error", not "warn": tun2socks warns once per dropped UDP packet ("symmetric NAT ... drop
@@ -195,9 +202,9 @@ func (t *Tun) open() error {
 		return fmt.Errorf("open TUN (%s): %w", openHint, err)
 	}
 	stk, err := core.CreateStack(&core.Config{
-		LinkEndpoint:     dev,
+		LinkEndpoint:     stackLink(dev),
 		TransportHandler: tunnel.T(),
-		Options:          []option.Option{option.WithTCPModerateReceiveBuffer(true)},
+		Options:          stackOptions,
 	})
 	if err != nil {
 		dev.Close()

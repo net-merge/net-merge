@@ -299,9 +299,8 @@ func TestIdlePhoneIsProbedRarely(t *testing.T) {
 		t.Fatal("a phone probed moments ago must not be probed again")
 	}
 	clock = clock.Add(time.Second)
-	s.Suspect(phone, Fam4)
 	if !due()[phone] {
-		t.Fatal("a timed-out connection must bring the phone's probe forward")
+		t.Fatal("one early timeout must bring the phone's probe forward without a second timeout")
 	}
 	clock = clock.Add(probeEveryUp)
 	if due()[phone] {
@@ -467,6 +466,26 @@ func TestPhoneFailedProbeWhileBusyIsRepeatedSoon(t *testing.T) {
 	}
 }
 
+func TestPhoneProbeSettlesTimeoutDuringCheck(t *testing.T) {
+	phone := nic("p", "172.20.10.2", 1)
+	phone.Phone = true
+	s := NewScheduler([]nics.Nic{phone})
+	clock := time.Unix(1000, 0)
+	s.now = func() time.Time { return clock }
+	p := s.slots[0]
+	s.SetState(p, Fam4, true)
+	if len(s.probeDue()) != 1 {
+		t.Fatal("expected a routine probe")
+	}
+	s.Suspect(p, Fam4)
+	s.SetState(p, Fam4, true)
+	p.probing[Fam4].Store(false)
+	clock = clock.Add(probeEveryUp)
+	if len(s.probeDue()) != 0 || !p.timedOut[Fam4].IsZero() {
+		t.Fatal("a successful probe left a stale timeout")
+	}
+}
+
 // An app that keeps calling a dead server times out again and again. Each probe it brings forward
 // that passes doubles the wait for the next, up to the phone's normal probeEveryPhone; a probe that
 // fails starts over.
@@ -487,13 +506,13 @@ func TestTimeoutsAtTheFarEndBackOff(t *testing.T) {
 		return len(jobs) > 0
 	}
 	for _, wait := range []time.Duration{probeEveryUp, 2 * probeEveryUp, 4 * probeEveryUp, probeEveryPhone, probeEveryPhone} {
-		clock = clock.Add(wait - time.Second)
 		s.Suspect(p, Fam4)
+		clock = clock.Add(wait - time.Second)
 		if due() {
 			t.Fatalf("a timeout brought the probe forward before %s", wait)
 		}
 		clock = clock.Add(time.Second)
-		s.Suspect(p, Fam4)
+		p.heard[Fam4] = clock // even at maximum backoff, traffic cannot postpone the queued check
 		if !due() {
 			t.Fatalf("a timeout did not bring the probe forward after %s", wait)
 		}
