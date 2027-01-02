@@ -10,6 +10,10 @@ entry here before pushing a version tag.
   that adapter at once; while it is in use the row shows it, for example *Custom (80 Mbit/s)...*. On Linux
   the row needs `zenity` or `kdialog`.
 
+### Changed
+- **A new logo**, in the tray, the installer, the app menus and on the website. The tray icon is blue and
+  purple while merging and gray while paused.
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed
