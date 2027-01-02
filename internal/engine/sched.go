@@ -76,6 +76,8 @@ type Slot struct {
 	idleFlows       [2]int64 // tracked sockets with no recent traffic, counted by Tick
 	udpFlows        [2]map[*udpFlowActivity]struct{}
 	gameActive      bool
+	slowTransfers   [2]int           // recent bulk transfers that slowed together
+	trialIn         [2]time.Duration // until one new transfer can test a slow link
 
 	// The adapter's total traffic from the OS's counters (all apps, not only net-merge's flows).
 	linkIn, linkOut         uint64
@@ -86,12 +88,32 @@ type Slot struct {
 // flowActivity separates recent data transfer from long-lived idle sockets. Byte
 // accounting is lock-free; membership and sampled activity are guarded by mu.
 type flowActivity struct {
-	bytes atomic.Int64
-	last  int64
-	idle  time.Duration
+	bytes    atomic.Int64
+	last     int64
+	idle     time.Duration
+	bulkRate float64
+	slowFor  time.Duration
 }
 
-const flowIdleAfter = 2 * time.Second
+const (
+	flowIdleAfter = 2 * time.Second
+	dropFactor    = 4
+)
+
+// A socket with no data is usually idle. Remember a sharp fall from a
+// bulk transfer long enough to distinguish a stall from an idle socket.
+// A delayed tick counts as one sample. Forget old stalls after one normal
+// probe interval so idle sockets cannot sideline a link indefinitely.
+func (a *flowActivity) sampleProgress(rate float64, dt time.Duration) {
+	if a.bulkRate < standbyRate || rate*dropFactor >= a.bulkRate ||
+		(rate < 8<<10 && a.slowFor >= probeEveryUp) {
+		a.bulkRate, a.slowFor = rate, 0
+		return
+	}
+	a.slowFor += min(dt, time.Second)
+}
+
+func (a *flowActivity) slowed() bool { return a.slowFor >= flowIdleAfter }
 
 func (s *Scheduler) track(sl *Slot, f Family) *flowActivity {
 	s.mu.Lock()
@@ -106,8 +128,13 @@ func (s *Scheduler) track(sl *Slot, f Family) *flowActivity {
 
 func (s *Scheduler) untrack(sl *Slot, f Family, a *flowActivity) {
 	s.mu.Lock()
-	if _, tracked := sl.flows[f][a]; tracked && a.idle >= flowIdleAfter {
-		sl.idleFlows[f]--
+	if _, tracked := sl.flows[f][a]; tracked {
+		if a.idle >= flowIdleAfter {
+			sl.idleFlows[f]--
+		}
+		if a.slowed() {
+			sl.slowTransfers[f]--
+		}
 	}
 	delete(sl.flows[f], a)
 	// A batch may finish and another start between ticks. Give a lightly
@@ -156,7 +183,17 @@ func (s *Scheduler) untrackUDP(sl *Slot, f Family, u *udpFlowActivity) {
 func (sl *Slot) busy(f Family) int64 {
 	// Connecting sockets already count in actF. Only subtract idle sockets,
 	// without walking every open connection under the scheduler lock per dial.
-	return max(sl.actF[f].Load(), int64(len(sl.flows[f]))) - sl.idleFlows[f]
+	n := max(sl.actF[f].Load(), int64(len(sl.flows[f]))) - sl.idleFlows[f]
+	// A previously idle connection may already be carrying a large
+	// response again before Tick gets a chance to reset its idle time.
+	if sl.idleFlows[f] > 0 && sl.bytesIn[f].Load()-sl.lastIn[f] >= standbyRate {
+		for a := range sl.flows[f] {
+			if a.idle >= flowIdleAfter && a.bytes.Load()-a.last >= standbyRate {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func (sl *Slot) ip(f Family) net.IP {
@@ -436,6 +473,7 @@ func (s *Scheduler) Tick(dt time.Duration) {
 	}
 	for _, sl := range s.slots {
 		sl.gameActive = false
+		sl.slowTransfers = [2]int{}
 		for _, f := range []Family{Fam4, Fam6} {
 			for u := range sl.udpFlows[f] {
 				if u.isGameLike(now) {
@@ -475,6 +513,10 @@ func (s *Scheduler) Tick(dt time.Duration) {
 			sl.idleFlows[f] = 0
 			for a := range sl.flows[f] {
 				n := a.bytes.Load()
+				a.sampleProgress(float64(n-a.last)/sec, dt)
+				if a.slowed() {
+					sl.slowTransfers[f]++
+				}
 				if n != a.last {
 					if float64(n-a.last) >= (8<<10)*sec { // ignore keepalives and small requests
 						activity[i].moving++
@@ -487,6 +529,13 @@ func (s *Scheduler) Tick(dt time.Duration) {
 					}
 				}
 				a.last = n
+			}
+			// Two server-limited downloads could mimic a slow link. Let one
+			// new flow try it again each probe interval, even if they persist.
+			if sl.slowTransfers[f] < 2 {
+				sl.trialIn[f] = probeEveryUp
+			} else {
+				sl.trialIn[f] = max(0, sl.trialIn[f]-min(dt, time.Second))
 			}
 			if sl.usable(f, now) {
 				busySum += sl.busy(f)
@@ -700,6 +749,9 @@ func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16) 
 				pool = free
 			}
 		}
+		if s.auto && len(pool) > 1 {
+			pool = preferProgress(pool, f)
+		}
 		pool = s.standby(pool, f)
 		// Random start so ties don't resonate with the arrival pattern (a rotating counter can
 		// lock onto e.g. "every third flow is a short DNS-like one" and starve an adapter).
@@ -716,10 +768,35 @@ func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16) 
 			}
 		}
 	}
+	if best.slowTransfers[f] >= 2 {
+		best.trialIn[f] = probeEveryUp
+	}
 	best.active.Add(1)
 	best.actF[f].Add(1)
 	best.total.Add(1)
 	return best, dialPath{best.addr.Load(), best.Index(), candidates}
+}
+
+// Only divert new flows when multiple transfers collapse together and
+// another eligible link is still delivering data. Keep the learned speeds,
+// probe state and fallback path intact. The pool belongs to this acquisition.
+func preferProgress(pool []*Slot, f Family) []*Slot {
+	var best float64
+	var slowed bool
+	for _, sl := range pool {
+		if sl.slowTransfers[f] >= 2 {
+			slowed = true
+		} else if sl.limit.Load() == nil {
+			best = max(best, sl.rateIn[f])
+		}
+	}
+	if !slowed || best < standbyRate {
+		return pool
+	}
+	return slices.DeleteFunc(pool, func(sl *Slot) bool {
+		return sl.slowTransfers[f] >= 2 && sl.trialIn[f] > 0 && sl.limit.Load() == nil &&
+			dropFactor*(sl.rateIn[f]+sl.rateOut[f]) < min(best, sl.peak[f])
+	})
 }
 
 // V6Usable reports whether any adapter can currently carry IPv6.

@@ -20,6 +20,7 @@ type slotConn struct {
 	s        *Scheduler
 	once     sync.Once
 	activity *flowActivity
+	window   localWindow
 }
 
 func (c *slotConn) Read(p []byte) (int, error) {
@@ -32,6 +33,7 @@ func (c *slotConn) Read(p []byte) (int, error) {
 		if c.activity != nil {
 			c.activity.bytes.Add(int64(n))
 		}
+		c.window.observe(c.TCPConn, c.sl, n, false)
 		c.sl.throttle(true, n)
 	}
 	return n, err
@@ -46,19 +48,18 @@ func (c *slotConn) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// release frees the slot's balancing count. It happens at the first half-close, not at the final
-// Close: the relay can keep a finished flow open for up to a minute waiting for the peer's FIN,
-// and counting those as active would steer new flows away from the NIC that just finished.
+// Finishing a request (CloseWrite) can be the start of a long download.
+// Release when the response ends, without waiting for the client's FIN.
 func (c *slotConn) release() {
 	c.once.Do(func() {
+		c.window.release()
 		c.s.untrack(c.sl, c.fam, c.activity)
 		c.s.ReleaseFor(c.sl, c.fam)
 	})
 }
 
-func (c *slotConn) CloseRead() error  { c.release(); return c.TCPConn.CloseRead() }
-func (c *slotConn) CloseWrite() error { c.release(); return c.TCPConn.CloseWrite() }
-func (c *slotConn) Close() error      { c.release(); return c.TCPConn.Close() }
+func (c *slotConn) CloseRead() error { c.release(); return c.TCPConn.CloseRead() }
+func (c *slotConn) Close() error     { c.release(); return c.TCPConn.Close() }
 
 // DialPinned is DialTCP for front-ends that hand the conn to someone else to pump.
 func (b *Balancer) DialPinned(ctx context.Context, host string, port int) (net.Conn, error) {

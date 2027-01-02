@@ -3,6 +3,39 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Added
+- **Speeds in megabytes.** Tick *Speeds In MB/s* in the menu to see MB/s instead of Mbps in the menu, the
+  hover text, *Show Speed* and the waybar module. It is off by default and remembered after a restart.
+  Speed caps stay in Mbit/s. Thanks @La2o (#157).
+- **Windows on Arm:** an Arm64 installer and portable zip. The install command picks the right one. The
+  tray uses the standard Windows menu there. Thanks @kim-fung (#160).
+
+### Changed
+- **New connections follow the faster link more closely.** When two healthy links carry several downloads
+  at different speeds, the faster one gets a matching share. A link that slows down gets fewer new
+  connections, and its full share again as soon as it recovers. Thanks @MoncefAfif (#159).
+- Picking a connection stays fast with thousands of idle connections open (#159).
+- The virtual adapter's MTU is now 10752 instead of 9000, so a full block of downloaded data needs two
+  packets instead of three. Your real adapters keep their settings (#159).
+
+### Fixed
+- If a link stops answering, a new connection leaves time to try another one, and the next connections go
+  to the one that worked (#159).
+- A reconnected adapter gets a fresh internet check, and late errors from its old connection no longer put
+  it on hold (#159).
+- Windows: a lost packet on the virtual adapter is sent again after about 100 ms instead of a second, and
+  fast downloads no longer repeat packets that were not lost (#159).
+- Windows: parallel downloads spend less time waiting between an app and net-merge (#165).
+- A download counts towards its link's load until it ends, also when the app has finished sending its
+  request, so the next download uses the other link. When several downloads on a link stall together, new
+  connections go to a link that still moves data. Thanks @MoncefAfif (#165).
+- Auto-Pause no longer counts an IPv6-only connection that the current IPv6 setting keeps net-merge from
+  using (#166). Thanks @MoncefAfif.
+- `-phone-cool` refuses speeds below 0.1 Mbit/s, which could stall transfers or leave them without a cap.
+  Zero still turns it off. Thanks @Majkey25 (#163).
+
 ## [0.4.9] - 2027-01-02
 
 ### Added

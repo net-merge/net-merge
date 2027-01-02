@@ -99,13 +99,36 @@ func (s *Scheduler) standby(pool []*Slot, f Family) []*Slot {
 			continue
 		}
 		others = append(others, sl)
-		busy += sl.busy(Fam4) + sl.busy(Fam6)
+		load := sl.busy(f)
+		if load > 0 && sl.downloading(f) {
+			return pool
+		}
+		busy += load + sl.busy(1-f)
 		rate += sl.rate()
 	}
 	if len(others) == 0 || busy >= standbyFlows || rate >= standbyRate {
 		return pool
 	}
 	return others
+}
+
+// A second request can arrive before the next one-second sample. A
+// download split across that boundary should also wake a standby phone.
+// Only combine samples if a live transfer spans both of them.
+func (sl *Slot) downloading(f Family) bool {
+	pending := sl.bytesIn[f].Load() - sl.lastIn[f]
+	if pending >= standbyRate {
+		return true
+	}
+	// Credit at most one second at the previous download rate.
+	if pending > 0 && sl.rateIn[f] >= float64(standbyRate-pending) {
+		for a := range sl.flows[f] {
+			if a.idle == 0 && a.last > 0 && a.bytes.Load() > a.last {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // rate is what net-merge relayed over this link in the last tick, both families, in bytes/s.
