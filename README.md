@@ -169,6 +169,8 @@ curl -fsSL https://github.com/net-merge/net-merge/releases/latest/download/net-m
 **Windows by hand**: download [net-merge-setup.exe](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-setup.exe)
 and run it. Windows may warn because the app is not signed yet: click *More info*, then *Run anyway*.
 There is also a [portable zip](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-portable.zip).
+On an Arm64 PC take the [Arm64 installer](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-setup-arm64.exe)
+or [Arm64 portable zip](https://github.com/net-merge/net-merge/releases/latest/download/net-merge-portable-arm64.zip).
 
 Then start it with `net-merge tray` (Linux, macOS) or from the Start menu (Windows).
 </details>
