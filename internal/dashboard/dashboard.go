@@ -116,19 +116,45 @@ func Install(ctx context.Context, path string) error {
 	return state.ReplaceFile(tmp.Name(), path)
 }
 
-// Remove takes the dashboard off this computer.
+// running is the dashboard that Start started last. The tray runs Start and Remove one at a time.
+var running struct {
+	proc  *os.Process
+	url   string
+	ended chan struct{} // closed when it has ended
+}
+
+func isRunning() bool {
+	if running.proc == nil {
+		return false
+	}
+	select {
+	case <-running.ended:
+		return false
+	default:
+		return true
+	}
+}
+
+// Remove takes the dashboard off this computer. It ends it first: Windows keeps the file of a running program.
 func Remove(path string) error {
+	if isRunning() {
+		running.proc.Kill()
+		<-running.ended
+	}
 	if err := os.Remove(path); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
 }
 
-// Start runs the dashboard without net-merge's rights and returns the address of its page. It ends by
-// itself a few minutes after the page is closed.
+// Start runs the dashboard without net-merge's rights, unless it still runs, and returns the address of its
+// page. It ends by itself a few minutes after the page is closed.
 func Start(path, stateDir string) (url string, err error) {
 	if !Installed(path) {
 		return "", errors.New("the installed file is not the one this net-merge expects")
+	}
+	if isRunning() {
+		return running.url, nil
 	}
 	cmd := exec.Command(path, "-status", filepath.Join(stateDir, "status.json"), "-names", state.TrayPreferencesPath(stateDir))
 	cmd.Dir = filepath.Dir(path)
@@ -154,6 +180,11 @@ func Start(path, stateDir string) (url string, err error) {
 		cmd.Wait()
 		return "", fmt.Errorf("starting it: %w", err)
 	}
-	go cmd.Wait()
+	ended := make(chan struct{})
+	running.proc, running.url, running.ended = cmd.Process, url, ended
+	go func() {
+		cmd.Wait()
+		close(ended)
+	}()
 	return url, nil
 }

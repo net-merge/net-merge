@@ -62,6 +62,9 @@ func TestInstallStartRemove(t *testing.T) {
 	if err != nil || url != "http://127.0.0.1:5/" {
 		t.Fatalf("Start = %q, %v", url, err)
 	}
+	if again, err := Start(path, dir); err != nil || again != url {
+		t.Errorf("a second Start = %q, %v, want the running one at %q", again, err, url)
+	}
 
 	if err := os.WriteFile(path, []byte(program+"# changed\n"), 0o755); err != nil {
 		t.Fatal(err)
