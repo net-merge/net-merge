@@ -75,6 +75,15 @@ type Dict struct {
 	QuitTip               string
 	Language              string // the Language submenu row
 
+	// Web Dashboard submenu. The product's own name and "GitHub" stay as they are.
+	Dashboard           string
+	DashboardTip        string
+	DashboardNote       string // above Install Dashboard, until it is installed
+	DashboardInstall    string
+	DashboardInstalling string // in its place during the download
+	DashboardOpen       string
+	DashboardRemove     string
+
 	// Internet Check submenu (engine.Check* modes).
 	InternetCheck        string
 	InternetCheckTip     string
@@ -93,11 +102,15 @@ type Dict struct {
 	CheckSaveErrorPrefix string
 
 	// Per-adapter speed cap submenu.
-	RowCapTip  string // tooltip of the adapter row itself
-	Unlimited  string
-	CapTip     string // %s = "12.5 Mbit/s"
-	NoCapTip   string
-	MbitPerSec string // unit, e.g. "Mbit/s"
+	RowCapTip    string // tooltip of the adapter row itself
+	Unlimited    string
+	CapTip       string // %s = "12.5 Mbit/s"
+	NoCapTip     string
+	MbitPerSec   string // unit, e.g. "Mbit/s"
+	CustomCap    string // the row that asks for a speed that is not one of the presets
+	CustomCapTip string // tooltip of that row
+	// CustomCapPrompt is the question a click on CustomCap asks. %s is the adapter name.
+	CustomCapPrompt string
 
 	// Header and state words.
 	TurningOn     string
@@ -223,6 +236,13 @@ var en = Dict{
 	Quit:                  "Quit",
 	QuitTip:               "Turns system-wide mode off and exits",
 	Language:              "Language",
+	Dashboard:             "Web Dashboard",
+	DashboardTip:          "A page with live speeds that only this computer can open. It can't change anything. Installing downloads it from net-merge's GitHub and checks that it is exactly the file this version expects.",
+	DashboardNote:         "Optional, at your own risk",
+	DashboardInstall:      "Install Dashboard",
+	DashboardInstalling:   "Installing...",
+	DashboardOpen:         "Open Dashboard",
+	DashboardRemove:       "Remove Dashboard",
 
 	InternetCheck:        "Internet Check",
 	InternetCheckTip:     "How net-merge tells that a connection reaches the internet. Pick another if a connection shows no internet while websites work on it.",
@@ -240,11 +260,14 @@ var en = Dict{
 	CheckCustomNoServers: "Custom DNS: run net-merge internet-check followed by your DNS servers",
 	CheckSaveErrorPrefix: "internet check: ",
 
-	RowCapTip:  "Click to cap this adapter's speed (download and upload)",
-	Unlimited:  "Unlimited",
-	CapTip:     "Cap this adapter at %s for downloads and uploads, across all of its flows. Takes effect immediately.",
-	NoCapTip:   "No cap: the adapter may use its full speed.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Click to cap this adapter's speed (download and upload)",
+	Unlimited:       "Unlimited",
+	CapTip:          "Cap this adapter at %s for downloads and uploads, across all of its flows. Takes effect immediately.",
+	NoCapTip:        "No cap: the adapter may use its full speed.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Custom...",
+	CustomCapTip:    "Type a speed in Mbit/s, for example 80. 0, off or unlimited removes the cap.",
+	CustomCapPrompt: "Speed cap for %s, in Mbit/s (0 for unlimited):",
 
 	TurningOn:     "Turning On...",
 	ErrorPrefix:   "Error: ",
@@ -305,6 +328,13 @@ var zh = Dict{
 	Quit:                  "退出",
 	QuitTip:               "关闭系统级模式并退出",
 	Language:              "语言",
+	Dashboard:             "网页仪表盘",
+	DashboardTip:          "显示实时速度的网页，只有这台电脑能打开，不能更改任何设置。安装时从 net-merge 的 GitHub 下载，并核对是否正是此版本所需的文件。",
+	DashboardNote:         "可选，风险自负",
+	DashboardInstall:      "安装仪表盘",
+	DashboardInstalling:   "正在安装...",
+	DashboardOpen:         "打开仪表盘",
+	DashboardRemove:       "移除仪表盘",
 
 	InternetCheck:        "联网检测",
 	InternetCheckTip:     "net-merge 判断一条连接能否上网的方式。如果某条连接显示无法上网、但网站能打开，就换一种。",
@@ -322,11 +352,14 @@ var zh = Dict{
 	CheckCustomNoServers: "自定义 DNS：请运行 net-merge internet-check，后面跟你的 DNS 服务器",
 	CheckSaveErrorPrefix: "联网检测：",
 
-	RowCapTip:  "点击限制此网卡的速度（下载和上传）",
-	Unlimited:  "不限制",
-	CapTip:     "将此网卡的下载和上传速度限制为 %s，对其所有连接生效。立即生效。",
-	NoCapTip:   "不限制：网卡可使用全部速度。",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "点击限制此网卡的速度（下载和上传）",
+	Unlimited:       "不限制",
+	CapTip:          "将此网卡的下载和上传速度限制为 %s，对其所有连接生效。立即生效。",
+	NoCapTip:        "不限制：网卡可使用全部速度。",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "自定义...",
+	CustomCapTip:    "输入速度，单位为 Mbit/s，例如 80。输入 0、off 或 unlimited 则取消限制。",
+	CustomCapPrompt: "%s 的速度限制，单位为 Mbit/s（0 表示不限制）：",
 
 	TurningOn:     "正在开启…",
 	ErrorPrefix:   "错误：",
@@ -387,6 +420,13 @@ var zht = Dict{
 	Quit:                  "結束",
 	QuitTip:               "關閉系統級模式並結束程式",
 	Language:              "語言",
+	Dashboard:             "網頁儀表板",
+	DashboardTip:          "顯示即時速度的網頁，只有這台電腦能開啟，不能變更任何設定。安裝時從 net-merge 的 GitHub 下載，並核對是否正是此版本所需的檔案。",
+	DashboardNote:         "可選，風險自負",
+	DashboardInstall:      "安裝儀表板",
+	DashboardInstalling:   "正在安裝...",
+	DashboardOpen:         "開啟儀表板",
+	DashboardRemove:       "移除儀表板",
 
 	InternetCheck:        "連線偵測",
 	InternetCheckTip:     "net-merge 判斷一條連線能否上網的方式。若某條連線顯示無法上網、但網站打得開，就換一種。",
@@ -404,11 +444,14 @@ var zht = Dict{
 	CheckCustomNoServers: "自訂 DNS：請執行 net-merge internet-check，後面接你的 DNS 伺服器",
 	CheckSaveErrorPrefix: "連線偵測：",
 
-	RowCapTip:  "點擊限制此網卡的速度（下載和上傳）",
-	Unlimited:  "不限制",
-	CapTip:     "將此網卡的下載和上傳速度限制為 %s，對其所有連線生效。立即生效。",
-	NoCapTip:   "不限制：網卡可使用全部速度。",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "點擊限制此網卡的速度（下載和上傳）",
+	Unlimited:       "不限制",
+	CapTip:          "將此網卡的下載和上傳速度限制為 %s，對其所有連線生效。立即生效。",
+	NoCapTip:        "不限制：網卡可使用全部速度。",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "自訂...",
+	CustomCapTip:    "輸入速度，單位為 Mbit/s，例如 80。輸入 0、off 或 unlimited 則取消限制。",
+	CustomCapPrompt: "%s 的速度限制，單位為 Mbit/s（0 表示不限制）：",
 
 	TurningOn:     "正在開啟…",
 	ErrorPrefix:   "錯誤：",
@@ -469,6 +512,13 @@ var ja = Dict{
 	Quit:                  "終了",
 	QuitTip:               "システム全体モードをオフにして終了します",
 	Language:              "言語",
+	Dashboard:             "Web ダッシュボード",
+	DashboardTip:          "リアルタイムの速度を表示するページです。このコンピューターからしか開けず、設定の変更はできません。net-merge の GitHub からダウンロードし、このバージョンが想定するファイルと完全に一致するか確認します。",
+	DashboardNote:         "任意、自己責任でご利用ください",
+	DashboardInstall:      "ダッシュボードをインストール",
+	DashboardInstalling:   "インストール中...",
+	DashboardOpen:         "ダッシュボードを開く",
+	DashboardRemove:       "ダッシュボードを削除",
 
 	InternetCheck:        "接続チェック",
 	InternetCheckTip:     "net-merge がインターネットに届いているかを確かめる方法です。接続が「インターネットなし」でも実際に Web が見られる場合は、別の方法を選んでください。",
@@ -486,11 +536,14 @@ var ja = Dict{
 	CheckCustomNoServers: "カスタム DNS：net-merge internet-check に続けて DNS サーバーを指定してください",
 	CheckSaveErrorPrefix: "接続チェック：",
 
-	RowCapTip:  "このアダプタの速度を制限します（ダウンロードとアップロード）",
-	Unlimited:  "無制限",
-	CapTip:     "このアダプタのダウンロード/アップロードを %s に制限します。すべてのフローに適用され、即時に反映されます。",
-	NoCapTip:   "制限なし：アダプタは全速を使用できます。",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "このアダプタの速度を制限します（ダウンロードとアップロード）",
+	Unlimited:       "無制限",
+	CapTip:          "このアダプタのダウンロード/アップロードを %s に制限します。すべてのフローに適用され、即時に反映されます。",
+	NoCapTip:        "制限なし：アダプタは全速を使用できます。",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "カスタム...",
+	CustomCapTip:    "速度を Mbit/s で入力します（例: 80）。0、off、unlimited で制限を解除します。",
+	CustomCapPrompt: "%s の速度制限（Mbit/s、0 で無制限）:",
 
 	TurningOn:     "起動中...",
 	ErrorPrefix:   "エラー：",
@@ -551,6 +604,13 @@ var fr = Dict{
 	Quit:                  "Quitter",
 	QuitTip:               "Désactive le mode système et quitte",
 	Language:              "Langue",
+	Dashboard:             "Tableau de bord web",
+	DashboardTip:          "Une page avec les débits en direct, que seul cet ordinateur peut ouvrir. Elle ne peut rien modifier. L'installation la télécharge depuis le GitHub de net-merge et vérifie que c'est exactement le fichier attendu par cette version.",
+	DashboardNote:         "Facultatif, à vos risques",
+	DashboardInstall:      "Installer le tableau de bord",
+	DashboardInstalling:   "Installation...",
+	DashboardOpen:         "Ouvrir le tableau de bord",
+	DashboardRemove:       "Supprimer le tableau de bord",
 
 	InternetCheck:        "Test de connexion",
 	InternetCheckTip:     "Comment net-merge vérifie qu'une connexion atteint Internet. Choisissez-en un autre si une connexion indique « pas d'internet » alors que les sites s'ouvrent.",
@@ -568,11 +628,14 @@ var fr = Dict{
 	CheckCustomNoServers: "DNS personnalisé : lancez net-merge internet-check suivi de vos serveurs DNS",
 	CheckSaveErrorPrefix: "test de connexion : ",
 
-	RowCapTip:  "Cliquez pour plafonner la vitesse de cet adaptateur (réception et envoi)",
-	Unlimited:  "Illimité",
-	CapTip:     "Plafonne cet adaptateur à %s pour la réception et l'envoi, sur tous ses flux. Prend effet immédiatement.",
-	NoCapTip:   "Pas de plafond : l'adaptateur peut utiliser toute sa vitesse.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Cliquez pour plafonner la vitesse de cet adaptateur (réception et envoi)",
+	Unlimited:       "Illimité",
+	CapTip:          "Plafonne cet adaptateur à %s pour la réception et l'envoi, sur tous ses flux. Prend effet immédiatement.",
+	NoCapTip:        "Pas de plafond : l'adaptateur peut utiliser toute sa vitesse.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Personnalisé...",
+	CustomCapTip:    "Saisissez une vitesse en Mbit/s, par exemple 80. 0, off ou unlimited retire le plafond.",
+	CustomCapPrompt: "Plafond pour %s, en Mbit/s (0 pour illimité) :",
 
 	TurningOn:     "Activation...",
 	ErrorPrefix:   "Erreur : ",
@@ -633,6 +696,13 @@ var de = Dict{
 	Quit:                  "Beenden",
 	QuitTip:               "Schaltet den systemweiten Modus aus und beendet",
 	Language:              "Sprache",
+	Dashboard:             "Web-Dashboard",
+	DashboardTip:          "Eine Seite mit aktuellen Geschwindigkeiten, die nur dieser Computer öffnen kann. Sie kann nichts ändern. Beim Installieren wird sie von net-merges GitHub geladen und geprüft, ob es genau die Datei ist, die diese Version erwartet.",
+	DashboardNote:         "Optional, auf eigenes Risiko",
+	DashboardInstall:      "Dashboard installieren",
+	DashboardInstalling:   "Wird installiert...",
+	DashboardOpen:         "Dashboard öffnen",
+	DashboardRemove:       "Dashboard entfernen",
 
 	InternetCheck:        "Internet-Check",
 	InternetCheckTip:     "Wie net-merge prüft, ob ein Adapter das Internet erreicht. Wählen Sie einen anderen, wenn ein Adapter „kein Internet“ zeigt, obwohl Webseiten darauf funktionieren.",
@@ -650,11 +720,14 @@ var de = Dict{
 	CheckCustomNoServers: "Eigener DNS: führen Sie net-merge internet-check aus, gefolgt von Ihren DNS-Servern",
 	CheckSaveErrorPrefix: "Internet-Check: ",
 
-	RowCapTip:  "Klicken, um die Geschwindigkeit dieses Adapters zu begrenzen (Download und Upload)",
-	Unlimited:  "Unbegrenzt",
-	CapTip:     "Begrenzt diesen Adapter auf %s für Downloads und Uploads, über alle Flows hinweg. Tritt sofort in Kraft.",
-	NoCapTip:   "Keine Begrenzung: Der Adapter darf volle Geschwindigkeit nutzen.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Klicken, um die Geschwindigkeit dieses Adapters zu begrenzen (Download und Upload)",
+	Unlimited:       "Unbegrenzt",
+	CapTip:          "Begrenzt diesen Adapter auf %s für Downloads und Uploads, über alle Flows hinweg. Tritt sofort in Kraft.",
+	NoCapTip:        "Keine Begrenzung: Der Adapter darf volle Geschwindigkeit nutzen.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Eigene...",
+	CustomCapTip:    "Geschwindigkeit in Mbit/s eingeben, zum Beispiel 80. 0, off oder unlimited hebt die Begrenzung auf.",
+	CustomCapPrompt: "Begrenzung für %s, in Mbit/s (0 für unbegrenzt):",
 
 	TurningOn:     "Wird aktiviert...",
 	ErrorPrefix:   "Fehler: ",
@@ -715,6 +788,13 @@ var es = Dict{
 	Quit:                  "Salir",
 	QuitTip:               "Apaga el modo a nivel del sistema y sale",
 	Language:              "Idioma",
+	Dashboard:             "Panel web",
+	DashboardTip:          "Una página con velocidades en directo que solo este equipo puede abrir. No puede cambiar nada. Al instalarla se descarga del GitHub de net-merge y se comprueba que es exactamente el archivo que espera esta versión.",
+	DashboardNote:         "Opcional, bajo tu responsabilidad",
+	DashboardInstall:      "Instalar el panel",
+	DashboardInstalling:   "Instalando...",
+	DashboardOpen:         "Abrir el panel",
+	DashboardRemove:       "Quitar el panel",
 
 	InternetCheck:        "Comprobación de internet",
 	InternetCheckTip:     "Cómo determina net-merge que una conexión llega a internet. Elige otra si una conexión muestra «sin internet» mientras los sitios web funcionan en ella.",
@@ -732,11 +812,14 @@ var es = Dict{
 	CheckCustomNoServers: "DNS personalizado: ejecuta net-merge internet-check seguido de tus servidores DNS",
 	CheckSaveErrorPrefix: "comprobación de internet: ",
 
-	RowCapTip:  "Haz clic para limitar la velocidad de este adaptador (descarga y carga)",
-	Unlimited:  "Sin límite",
-	CapTip:     "Limita este adaptador a %s para descargas y cargas, en todos sus flujos. Surte efecto de inmediato.",
-	NoCapTip:   "Sin límite: el adaptador puede usar toda su velocidad.",
-	MbitPerSec: "Mbit/s",
+	RowCapTip:       "Haz clic para limitar la velocidad de este adaptador (descarga y carga)",
+	Unlimited:       "Sin límite",
+	CapTip:          "Limita este adaptador a %s para descargas y cargas, en todos sus flujos. Surte efecto de inmediato.",
+	NoCapTip:        "Sin límite: el adaptador puede usar toda su velocidad.",
+	MbitPerSec:      "Mbit/s",
+	CustomCap:       "Personalizado...",
+	CustomCapTip:    "Escribe una velocidad en Mbit/s, por ejemplo 80. 0, off o unlimited quita el límite.",
+	CustomCapPrompt: "Límite para %s, en Mbit/s (0 para sin límite):",
 
 	TurningOn:     "Activando...",
 	ErrorPrefix:   "Error: ",

@@ -26,6 +26,7 @@ const (
 	iconGame     = string(rune(0xE7FC)) // a game controller
 	iconCool     = string(rune(0xE9CA)) // a thermometer
 	iconProvider = string(rune(0xE825)) // a building with columns: the company that provides the connection
+	iconChart    = string(rune(0xE9D2)) // an area chart: the web dashboard
 	iconCheck    = string(rune(0xE9D9)) // a pulse line: the internet check
 )
 
@@ -36,22 +37,23 @@ const leftToRight = string(rune(0x200E))
 // symbolIcons are the names the tray gives a row with SetSymbol. They are the same names the other
 // systems' menus take, and they are what keeps the icons right when the row is in Chinese.
 var symbolIcons = map[string]string{
-	"speed":    iconSpeed,
-	"pause":    iconPause,
-	"play":     iconPlay,
-	"sync":     iconSync,
-	"globe":    iconGlobe,
-	"link":     iconLink,
-	"person":   iconPerson,
-	"info":     iconInfo,
-	"download": iconDownload,
-	"power":    iconPower,
-	"game":     iconGame,
-	"cool":     iconCool,
-	"isp":      iconProvider,
-	"check":    iconCheck,
-	"warning":  iconWarning,
-	"network":  iconNetwork,
+	"speed":     iconSpeed,
+	"pause":     iconPause,
+	"play":      iconPlay,
+	"sync":      iconSync,
+	"globe":     iconGlobe,
+	"link":      iconLink,
+	"person":    iconPerson,
+	"info":      iconInfo,
+	"download":  iconDownload,
+	"power":     iconPower,
+	"game":      iconGame,
+	"cool":      iconCool,
+	"isp":       iconProvider,
+	"check":     iconCheck,
+	"warning":   iconWarning,
+	"network":   iconNetwork,
+	"dashboard": iconChart,
 }
 
 // symbolIcon is a row's icon by the name SetSymbol was given, or "" for no name this menu knows.

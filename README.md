@@ -348,7 +348,7 @@ on your other connection when it is at least as fast; see [Use it](#use-it).
 ## Use it
 
 1. Start net-merge. A tray icon appears (menu bar on Mac).
-2. The icon is **green** when it is merging and **grey** when it is paused.
+2. The icon is **blue and purple** when it is merging and **gray** when it is paused.
 3. **It pauses by itself** when fewer than two connections have internet, because there is nothing to
    merge, and the menu says *Paused: One Connection*. It **starts again by itself** when a second
    connection works. If you pause or start it yourself, that choice wins: it will not start again after
@@ -362,8 +362,9 @@ on your other connection when it is at least as fast; see [Use it](#use-it).
    ticked (the default), net-merge reads the newest release number from GitHub (at start, and again every
    6 hours) and the line says *v0.3.3 (Update Available)* if there is one; click it to open
    [net-merge.org/changelog](https://net-merge.org/changelog): what changed, with the download. Click a connection to cap it at 1, 2, 5, 10, 20, 50 or 100 Mbit/s
-   (or *Unlimited*). For any other speed, from a terminal: `net-merge limit "Ethernet 2" 25` (Mbit/s; 0 or
-   `unlimited` removes the cap), and `net-merge limit` lists what is set. The cap covers its downloads and
+   (or *Unlimited*), or *Custom...* for any other speed (on Linux it needs `zenity` or `kdialog`). From a
+   terminal: `net-merge limit "Ethernet 2" 25` (Mbit/s; 0 or `unlimited` removes the cap), and
+   `net-merge limit` lists what is set. The cap covers its downloads and
    uploads and is remembered after a restart. Only traffic net-merge relays is capped: an app bound directly
    to an adapter (for example qBittorrent on a fixed interface) ignores it.
 6. **Phone hotspots.** A phone that shares its mobile data gets warm when its radio never rests.
@@ -402,6 +403,19 @@ Tips:
   site that only has IPv6.
 - `net-merge list` shows which connections are used and why others are skipped. `net-merge status`
   shows live numbers.
+
+### Web dashboard
+
+*Web Dashboard > Install Dashboard* in the tray menu adds an optional page with the live speed of each
+connection, the last two minutes and who provides each one. It opens in your browser.
+
+- It only shows things. It has no buttons that change anything.
+- Only your computer can open it. It needs no sign-in, sets no cookies, and connects to nothing.
+- It runs without net-merge's administrator rights, and ends by itself after you close the page.
+- net-merge downloads it from [its GitHub page](https://github.com/net-merge/dashboard) and installs exactly
+  one version. Any other file is refused.
+
+It is optional and at your own risk. *Remove Dashboard* in the same menu takes it off again.
 
 ## Troubleshooting
 
@@ -648,7 +662,7 @@ net-merge is free. If it saves you time, you can [support it on Ko-fi](https://k
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/).
 
-Signing is being set up: releases up to v0.4.8 are not signed.
+Signing is being set up: releases up to v0.4.9 are not signed.
 
 - Committers and reviewers: [@rohit267](https://github.com/rohit267)
 - Approvers: [@rohit267](https://github.com/rohit267)
@@ -669,6 +683,8 @@ connects to:
 - `api.github.com`: the tray reads the newest release number, at start and every 6 hours, unless you
   untick *Check For Updates* (or *Check for updates* in the Windows installer, or run
   `net-merge update-check off`).
+- `github.com`: only if you click *Install Dashboard*, to download the optional [web dashboard](#web-dashboard).
+  The dashboard itself connects to nothing.
 - `isp-api.net-merge.org`: the tray asks who provides each connection, to show the provider's name
   beside it. This is net-merge's own lookup ([source](https://github.com/net-merge/isp-api)), reached
   through Cloudflare; it sees that connection's public IP address, looks it up in memory and keeps no logs. Versions 0.4.0 to 0.4.4

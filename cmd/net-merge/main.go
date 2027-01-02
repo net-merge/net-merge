@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"net-merge/internal/engine"
-	"net-merge/internal/icon"
 	"net-merge/internal/logx"
 	"net-merge/internal/nics"
 	"net-merge/internal/platform"
@@ -339,13 +338,6 @@ func main() {
 			os.Exit(2)
 		}
 		if err := platform.Autostart(args[0]); err != nil {
-			die(err)
-		}
-	case "_icon": // build helper: writes the tray icon as an .ico
-		if len(args) != 1 {
-			os.Exit(2)
-		}
-		if err := os.WriteFile(args[0], icon.ICO(true), 0o644); err != nil {
 			die(err)
 		}
 	case "tray":
